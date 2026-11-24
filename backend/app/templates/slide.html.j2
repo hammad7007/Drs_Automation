@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if rtl else 'ltr' }}">
+<head>
+<meta charset="utf-8">
+{# ponytail: fonts load from Google Fonts at render time; bundle them in the worker image for production (Phase 6). #}
+<link rel="stylesheet" href="{{ fonts_url }}">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: {{ width }}px; height: {{ height }}px; }
+  body {
+    font-family: "{{ body_font }}", sans-serif; color: #1e293b; background: #ffffff;
+    display: flex; flex-direction: column; overflow: hidden;
+    {% if rtl %}line-height: 2.1;{% else %}line-height: 1.35;{% endif %}
+  }
+  h1, h2 { font-family: "{{ heading_font }}", sans-serif; font-weight: 700; }
+  .bar { height: 18px; background: {{ brand.accent_color }}; }
+  .head {
+    background: {{ brand.primary_color }}; color: #fff; padding: 56px 64px;
+    display: flex; align-items: center; gap: 40px;
+  }
+  .head h1 { font-size: {{ 62 if kind == 'cover' else 50 }}px; flex: 1; {% if not rtl %}line-height: 1.15;{% endif %} }
+  .head img { width: 300px; height: 300px; object-fit: cover; border-radius: 32px; background: #fff; }
+  .body { flex: 1; padding: 48px 64px; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+  .body p { font-size: 36px; }
+  .body .lead { font-size: 40px; color: {{ brand.secondary_color }}; }
+  ul { list-style: none; display: flex; flex-direction: column; gap: 24px; }
+  li { font-size: {{ 34 if items|length > 4 else 38 }}px; display: flex; gap: 22px; align-items: flex-start; }
+  li::before {
+    content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%;
+    background: {{ brand.accent_color }}; margin-top: {{ 30 if rtl else 14 }}px;
+  }
+  .warn li::before { background: #dc2626; border-radius: 4px; }
+  .foot {
+    padding: 28px 64px; border-top: 3px solid #e2e8f0; display: flex; align-items: center; gap: 24px;
+    font-size: 26px; color: #475569;
+  }
+  .foot img { height: 84px; max-width: 220px; object-fit: contain; }
+  .foot strong { display: block; font-size: 30px; color: {{ brand.secondary_color }}; }
+  .foot .page { margin-inline-start: auto; font-size: 24px; color: #94a3b8; }
+  .disclaimer { padding: 0 64px 22px; font-size: 20px; color: #94a3b8; }
+</style>
+</head>
+<body>
+  <div class="bar"></div>
+  <div class="head">
+    <h1>{{ heading }}</h1>
+    {% if illustration and kind in ('cover', 'single') %}<img src="{{ illustration }}" alt="">{% endif %}
+  </div>
+  <div class="body {{ 'warn' if kind == 'warning' else '' }}">
+    {% if lead %}<p class="lead">{{ lead }}</p>{% endif %}
+    {% if items %}<ul>{% for item in items %}<li><span>{{ item }}</span></li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="foot">
+    {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
+    <div dir="auto"><strong>{{ doctor_name }}</strong>{{ clinic or '' }}</div>
+    {% if pages > 1 %}<span class="page" dir="ltr">{{ page }} / {{ pages }}</span>{% endif %}
+  </div>
+  {# dir=auto: the doctor's disclaimer may be in a different language from the slide #}
+  {% if disclaimer %}<p class="disclaimer" dir="auto">{{ disclaimer }}</p>{% endif %}
+</body>
+</html>

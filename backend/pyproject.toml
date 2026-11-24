@@ -1,0 +1,30 @@
+[project]
+name = "doccontent-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.13",
+    "pydantic-settings>=2.4",
+    "email-validator>=2.2",
+    "openai>=3.58.0",
+    "boto3>=1.44.10",
+    "python-multipart>=0.0.34",
+    "celery>=5.7.0",
+    "redis>=8.2.0",
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "playwright>=1.65.2",
+    "cryptography>=50.0.2",
+    "packaging>=26.4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

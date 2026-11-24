@@ -1,0 +1,17 @@
+# Public entry point. Caddy obtains and renews the TLS certificate for DOMAIN automatically.
+{$DOMAIN} {
+	encode gzip
+
+	# Uploads are capped at 10 MB by the API; refuse anything much larger before it is read.
+	request_body {
+		max_size 12MB
+	}
+
+	# The API is reached directly so it sees the visitor's real address (used for sign-in limits).
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

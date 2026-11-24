@@ -1,0 +1,107 @@
+# Production stack for one server. Usage (see docs/deployment.md):
+#   cp .env.prod.example .env.prod   # fill it in
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# File storage is NOT in this stack: use a real S3-compatible service (see .env.prod.example).
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  environment: &backend-env
+    ENV: production
+    DATABASE_URL: postgresql+psycopg://doccontent_app:${APP_DB_PASSWORD}@postgres:5432/doccontent
+    MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@postgres:5432/doccontent
+    REDIS_URL: redis://redis:6379/0
+    APP_URL: https://${DOMAIN}
+    COOKIE_SECURE: "true"
+    SECRET_KEY: ${SECRET_KEY}
+    TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+    PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS}
+    OPENAI_API_KEY: ${OPENAI_API_KEY}
+    META_APP_ID: ${META_APP_ID}
+    META_APP_SECRET: ${META_APP_SECRET}
+    S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+    S3_REGION: ${S3_REGION}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+    S3_SECRET_KEY: ${S3_SECRET_KEY}
+    S3_BUCKET: ${S3_BUCKET}
+    SMTP_HOST: ${SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT}
+    SMTP_USER: ${SMTP_USER}
+    SMTP_PASSWORD: ${SMTP_PASSWORD}
+    MAIL_FROM: ${MAIL_FROM}
+    BANK_DETAILS: ${BANK_DETAILS}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_started
+
+services:
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - web
+      - api
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+
+  worker:
+    <<: *backend
+    command: ["uv", "run", "--no-sync", "celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=2"]
+
+  beat:
+    <<: *backend
+    command: ["uv", "run", "--no-sync", "celery", "-A", "app.worker", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
+
+  # Runs once per deploy: applies database migrations, then gives the restricted application
+  # role its password. The API connects as that role, so row-level security always applies.
+  migrate:
+    build: ./backend
+    restart: "no"
+    environment:
+      <<: *backend-env
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    command: ["sh", "-c", "uv run --no-sync alembic upgrade head && uv run --no-sync python -m app.set_app_password"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: doccontent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d doccontent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  caddy_data: {}
