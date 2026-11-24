@@ -53,6 +53,73 @@ def _costs(s, tenant_id: uuid.UUID | None = None) -> dict:
     return {"rows": rows, "estimated_total_usd": round(total, 2), "models_without_a_price": sorted(unpriced)}
 
 
+def _price(prices: dict, kind: str, model: str, tokens_in: int, tokens_out: int, units: int) -> float | None:
+    price = prices.get(model)
+    if not price:
+        return None
+    cost = (tokens_in * price[0] + tokens_out * price[1]) / 1_000_000
+    return cost + (units * prices.get("web_search", 0) if kind == "research" else 0)
+
+
+@router.get("/usage")
+def usage(days: int = Query(default=30, ge=7, le=90), principal: Principal = Depends(platform_admin)) -> dict:
+    """AI provider status, tokens and estimated cost: this month, per day and per tenant."""
+    prices = json.loads(settings.ai_prices)
+    sums = (func.sum(UsageRecord.input_tokens), func.sum(UsageRecord.output_tokens), func.sum(UsageRecord.units), func.count())
+    with session_scope(bypass=True) as s:
+        daily: dict[str, dict] = {}
+        day = func.date(UsageRecord.created_at)
+        for when, kind, model, tokens_in, tokens_out, units, calls in s.execute(
+            select(day, UsageRecord.kind, UsageRecord.model, *sums)
+            .where(UsageRecord.created_at >= func.now() - text(f"interval '{days} days'"))
+            .group_by(day, UsageRecord.kind, UsageRecord.model)
+            .order_by(day)
+        ):
+            row = daily.setdefault(str(when), {"date": str(when), "calls": 0, "tokens": 0, "estimated_cost_usd": 0.0})
+            row["calls"] += calls
+            row["tokens"] += tokens_in + tokens_out
+            row["estimated_cost_usd"] = round(row["estimated_cost_usd"] + (_price(prices, kind, model, tokens_in, tokens_out, units) or 0), 4)
+
+        tenants: dict[str, dict] = {}
+        for name, kind, model, tokens_in, tokens_out, units, calls in s.execute(
+            select(Tenant.name, UsageRecord.kind, UsageRecord.model, *sums)
+            .join(Tenant, Tenant.id == UsageRecord.tenant_id)
+            .where(func.date_trunc("month", UsageRecord.created_at) == THIS_MONTH)
+            .group_by(Tenant.name, UsageRecord.kind, UsageRecord.model)
+        ):
+            row = tenants.setdefault(name, {"tenant": name, "calls": 0, "tokens": 0, "estimated_cost_usd": 0.0})
+            row["calls"] += calls
+            row["tokens"] += tokens_in + tokens_out
+            row["estimated_cost_usd"] = round(row["estimated_cost_usd"] + (_price(prices, kind, model, tokens_in, tokens_out, units) or 0), 4)
+
+        month = _costs(s)
+        posts = s.scalar(
+            select(func.count()).select_from(ContentPost).where(func.date_trunc("month", ContentPost.created_at) == THIS_MONTH)
+        )
+    key = settings.openai_api_key
+    return {
+        "provider": {
+            "name": "OpenAI",
+            "key_configured": bool(key),
+            # Enough to tell which key is in use, never the key itself.
+            "key_ending": key[-4:] if len(key) >= 12 else None,
+            "text_model": settings.openai_model,
+            "image_model": settings.openai_image_model,
+            "price_list": prices,
+        },
+        "this_month": {
+            **month,
+            "calls": sum(r["calls"] for r in month["rows"]),
+            "input_tokens": sum(r["input_tokens"] for r in month["rows"]),
+            "output_tokens": sum(r["output_tokens"] for r in month["rows"]),
+            "posts": posts,
+            "estimated_cost_per_post_usd": round(month["estimated_total_usd"] / posts, 3) if posts else None,
+        },
+        "daily": list(daily.values()),
+        "tenants": sorted(tenants.values(), key=lambda r: r["estimated_cost_usd"], reverse=True)[:25],
+    }
+
+
 @router.get("/metrics")
 def metrics(principal: Principal = Depends(platform_admin)) -> dict:
     with session_scope(bypass=True) as s:

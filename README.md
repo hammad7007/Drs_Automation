@@ -18,6 +18,11 @@ Architecture, MVP scope and decisions: [docs/architecture.md](docs/architecture.
 - Admin dashboard (sign in with an email in `PLATFORM_ADMIN_EMAILS`): metrics and monthly
   recurring revenue, tenants (search, filter, suspend), plans, invoices and payments, failed
   posts and publishing, high-severity safety flags, AI usage with estimated cost, system health.
+- Admin "AI usage and cost": which API key is in use (last four characters only), models,
+  tokens and requests, estimated cost this month, per day, per step and per account, and
+  cost per post. Estimates come from the `AI_PRICES` price list, not the provider's invoice.
+- Interface: sidebar navigation grouped by task (plan content, review and publish, insights,
+  account) and a home screen with a setup guide that links to each step.
 - Doctor pages: Subscription (plan, usage, invoices) and Analytics.
 - Sign-in attempts are limited per IP address; a suspended tenant's users are locked out.
 - Production stack: `docker-compose.prod.yml` (TLS proxy, web, API, worker, scheduler,

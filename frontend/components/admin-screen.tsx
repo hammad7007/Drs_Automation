@@ -4,7 +4,10 @@ import { useState } from "react";
 
 import { api } from "@/lib/api";
 
-import { Card, Notice, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
+import {
+  Badge, Card, Icon, type IconName, Notice, PageHeader, Stat, type Tone, buttonClass, inputClass, pretty,
+  quietButtonClass, today, useAction, useHash, useLoad,
+} from "./ui"; // prettier-ignore
 
 /* The platform admin's dashboard. Everything here reads across all tenants. */
 
@@ -51,36 +54,148 @@ type Issues = {
   safety_flags: { category: string; message: string; at: string; post: string; post_status: string; tenant: string }[];
 };
 
-const TABS = ["Overview", "Tenants", "Plans", "Invoices", "Issues"] as const;
+type UsageReport = {
+  provider: {
+    name: string; key_configured: boolean; key_ending: string | null; text_model: string; image_model: string;
+    price_list: Record<string, number[] | number>;
+  }; // prettier-ignore
+  this_month: Usage & { calls: number; input_tokens: number; output_tokens: number; posts: number; estimated_cost_per_post_usd: number | null };
+  daily: { date: string; calls: number; tokens: number; estimated_cost_usd: number }[];
+  tenants: { tenant: string; calls: number; tokens: number; estimated_cost_usd: number }[];
+};
+
+// The sidebar links to /admin#<section>.
+const SECTIONS: Record<string, { title: string; description: string }> = {
+  "": { title: "Overview", description: "The business at a glance: doctors, revenue, content and anything that needs attention." },
+  tenants: { title: "Doctors and clinics", description: "Every account on the platform. Search, inspect usage, suspend or re-activate." },
+  plans: { title: "Plans and pricing", description: "Set what each package costs and includes. Doctors only see plans that are switched on and priced." },
+  invoices: { title: "Invoices and payments", description: "Record bank transfers as they arrive. Recording a payment activates the doctor's plan." },
+  usage: { title: "AI usage and cost", description: "Your AI provider key, the tokens used, and what it is costing: this month, per day and per account." },
+  issues: { title: "Issues and safety flags", description: "Posts that failed, publishing that failed, and high-severity medical safety flags." },
+  health: { title: "System health", description: "Whether each service the product depends on is reachable and configured right now." },
+};
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
 const cell = "px-3 py-2 text-left align-top";
 
 export default function AdminScreen() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
+  const hash = useHash();
+  const section = hash in SECTIONS ? hash : "";
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Platform admin</h1>
-      <div role="tablist" aria-label="Admin sections" className="flex gap-1 overflow-x-auto">
-        {TABS.map((name) => (
-          <button
-            key={name}
-            role="tab"
-            aria-selected={tab === name}
-            onClick={() => setTab(name)}
-            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === name ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      {tab === "Overview" && <Overview />}
-      {tab === "Tenants" && <Tenants />}
-      {tab === "Plans" && <Plans />}
-      {tab === "Invoices" && <Invoices />}
-      {tab === "Issues" && <IssuesList />}
+      <PageHeader title={SECTIONS[section].title} description={SECTIONS[section].description} />
+      {section === "" && <Overview />}
+      {section === "tenants" && <Tenants />}
+      {section === "plans" && <Plans />}
+      {section === "invoices" && <Invoices />}
+      {section === "usage" && <UsageSection />}
+      {section === "issues" && <IssuesList />}
+      {section === "health" && <HealthSection />}
     </>
+  );
+}
+
+function UsageSection() {
+  const { data, error } = useLoad<UsageReport>("/admin/usage");
+  if (!data) return <Notice>{error}</Notice>;
+  const { provider, this_month: month, daily, tenants } = data;
+  const peak = Math.max(0.0001, ...daily.map((d) => d.estimated_cost_usd));
+  return (
+    <>
+      <Card title="AI provider" description="The key and models the platform is using">
+        <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {(
+            [
+              ["Provider", provider.name],
+              ["API key", provider.key_configured ? (provider.key_ending ? `Configured · ends in ${provider.key_ending}` : "Configured") : "Not configured"],
+              ["Text model", provider.text_model],
+              ["Image model", provider.image_model],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-slate-500">{label}</dt>
+              <dd className={`font-semibold ${value === "Not configured" ? "text-red-700" : "text-slate-900"}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 text-xs text-slate-500">
+          The key itself is never shown. Change it in the server environment (OPENAI_API_KEY) and restart the services.
+        </p>
+      </Card>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat icon="cpu" label="Estimated cost this month" value={`$${month.estimated_total_usd.toFixed(2)}`} />
+        <Stat icon="posts" label="Cost per post" value={month.estimated_cost_per_post_usd === null ? "—" : `$${month.estimated_cost_per_post_usd.toFixed(2)}`} hint={`${month.posts} post(s) this month`} />
+        <Stat icon="chart" label="Tokens used" value={(month.input_tokens + month.output_tokens).toLocaleString()} hint={`${month.input_tokens.toLocaleString()} in · ${month.output_tokens.toLocaleString()} out`} />
+        <Stat icon="share" label="AI requests" value={month.calls.toLocaleString()} />
+      </div>
+
+      <Card title="Daily cost" description="Estimated spend per day, last 30 days">
+        {daily.length === 0 ? (
+          <p className="text-sm text-slate-500">No AI usage yet.</p>
+        ) : (
+          <div className="flex h-44 items-end gap-1.5 overflow-x-auto">
+            {daily.map((d) => (
+              <div key={d.date} className="flex min-w-8 max-w-14 flex-1 flex-col items-center gap-1" title={`${d.date}: $${d.estimated_cost_usd.toFixed(2)}, ${d.tokens.toLocaleString()} tokens, ${d.calls} requests`}>
+                <span className="text-[11px] font-medium text-slate-600">${d.estimated_cost_usd.toFixed(2)}</span>
+                <div className="w-full rounded-t-md bg-teal-600" style={{ height: `${Math.max(4, (d.estimated_cost_usd / peak) * 120)}px` }} />
+                <span className="text-[11px] text-slate-400">{d.date.slice(5)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card title="By step and model" description="This month">
+        <UsageTable usage={month} />
+      </Card>
+
+      <Card title="By account" description="Which doctors and clinics the cost comes from, this month">
+        {tenants.length === 0 && <p className="text-sm text-slate-500">No AI usage yet.</p>}
+        <ul className="flex flex-col gap-2 text-sm">
+          {tenants.map((t) => (
+            <li key={t.tenant} className="grid grid-cols-[minmax(0,1fr)_6rem_5rem] items-center gap-3 sm:grid-cols-[14rem_1fr_7rem_5rem]">
+              <span className="truncate text-slate-700">{t.tenant}</span>
+              <span className="hidden h-2.5 overflow-hidden rounded-full bg-slate-100 sm:block">
+                <span className="block h-full rounded-full bg-teal-600" style={{ width: `${(t.estimated_cost_usd / Math.max(0.0001, tenants[0].estimated_cost_usd)) * 100}%` }} />
+              </span>
+              <span className="text-right text-slate-500">{t.tokens.toLocaleString()} tokens</span>
+              <span className="text-right font-semibold text-slate-900">${t.estimated_cost_usd.toFixed(2)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Card title="Price list used for these estimates" description="USD per million tokens (input / output). Set in AI_PRICES; update it when your provider changes prices.">
+        <ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {Object.entries(provider.price_list).map(([model, price]) => (
+            <li key={model} className="flex justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
+              <span className="text-slate-700">{model === "web_search" ? "Web search (per search)" : model}</span>
+              <span className="font-medium text-slate-900">{Array.isArray(price) ? `$${price[0]} / $${price[1]}` : `$${price}`}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  );
+}
+
+function HealthSection() {
+  const { data: health, error } = useLoad<Record<string, string | number>>("/admin/health");
+  if (!health) return <Notice>{error}</Notice>;
+  return (
+    <Card>
+      <ul className="grid gap-2 text-sm sm:grid-cols-2">
+        {Object.entries(health).map(([name, state]) => {
+          const bad = /^(down|no|not)/.test(String(state));
+          return (
+            <li key={name} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5">
+              <span className="font-medium text-slate-700">{pretty(name)}</span>
+              <Badge tone={bad ? "red" : "teal"}>{state}</Badge>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 
@@ -124,48 +239,61 @@ function UsageTable({ usage }: { usage: Usage }) {
 
 function Overview() {
   const { data: m, error } = useLoad<Metrics>("/admin/metrics");
-  const { data: health } = useLoad<Record<string, string | number>>("/admin/health");
   if (!m) return <Notice>{error}</Notice>;
   const revenue = Object.entries(m.monthly_recurring_revenue).map(([c, v]) => `${v.toLocaleString()} ${c}`).join(" + ") || "0";
-  const tiles: [string, string | number][] = [
-    ["Registered doctors", m.doctors],
-    ["Active subscriptions", m.subscriptions.active ?? 0],
-    ["Trial accounts", m.subscriptions.trialing ?? 0],
-    ["Expired", m.subscriptions.expired ?? 0],
-    ["Monthly recurring revenue", revenue],
-    ["Invoices awaiting payment", m.invoices_awaiting_payment],
-    ["Posts generated", m.posts_total],
-    ["Awaiting approval", m.posts_awaiting_approval],
-    ["Published", m.posts_published],
-    ["Posts with problems", m.posts_with_problems],
-    ["Failed publishing jobs", m.publishing_jobs_failed],
-    ["High safety flags (30 days)", m.high_safety_flags_30_days],
+  const problems = m.posts_with_problems + m.publishing_jobs_failed + m.high_safety_flags_30_days;
+  const groups: { title: string; tiles: { label: string; value: string | number; icon: IconName; tone?: Tone; href?: string }[] }[] = [
+    {
+      title: "Business",
+      tiles: [
+        { label: "Monthly recurring revenue", value: revenue, icon: "card" },
+        { label: "Active subscriptions", value: m.subscriptions.active ?? 0, icon: "users" },
+        { label: "Trial accounts", value: m.subscriptions.trialing ?? 0, icon: "user", tone: "indigo" },
+        { label: "Invoices awaiting payment", value: m.invoices_awaiting_payment, icon: "receipt", tone: m.invoices_awaiting_payment ? "amber" : "slate", href: "#invoices" },
+      ],
+    },
+    {
+      title: "Content",
+      tiles: [
+        { label: "Registered doctors", value: m.doctors, icon: "users" },
+        { label: "Posts generated", value: m.posts_total, icon: "posts" },
+        { label: "Awaiting doctor approval", value: m.posts_awaiting_approval, icon: "posts", tone: "amber" },
+        { label: "Published", value: m.posts_published, icon: "share" },
+      ],
+    },
+    {
+      title: "Needs attention",
+      tiles: [
+        { label: "Posts with problems", value: m.posts_with_problems, icon: "alert", tone: m.posts_with_problems ? "red" : "slate", href: "#issues" },
+        { label: "Failed publishing jobs", value: m.publishing_jobs_failed, icon: "alert", tone: m.publishing_jobs_failed ? "red" : "slate", href: "#issues" },
+        { label: "High safety flags (30 days)", value: m.high_safety_flags_30_days, icon: "shield", tone: m.high_safety_flags_30_days ? "red" : "slate", href: "#issues" },
+        { label: "AI cost this month (est.)", value: `$${m.ai_usage_this_month.estimated_total_usd.toFixed(2)}`, icon: "cpu", href: "#usage" },
+      ],
+    },
   ];
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {tiles.map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-2xl font-bold text-teal-800">{value}</p>
-            <p className="text-sm text-slate-600">{label}</p>
+      {problems > 0 && (
+        <a href="#issues" className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 font-medium text-red-900 shadow-sm">
+          <Icon name="alert" /> {problems} item{problems > 1 ? "s need" : " needs"} attention. Open issues and safety flags.
+        </a>
+      )}
+      {groups.map((group) => (
+        <section key={group.title} className="flex flex-col gap-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">{group.title}</h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {group.tiles.map((tile) =>
+              tile.href ? (
+                <a key={tile.label} href={tile.href} className="rounded-2xl transition hover:ring-2 hover:ring-teal-600/30">
+                  <Stat label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} />
+                </a>
+              ) : (
+                <Stat key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} />
+              ),
+            )}
           </div>
-        ))}
-      </div>
-      <Card title="AI usage this month">
-        <UsageTable usage={m.ai_usage_this_month} />
-      </Card>
-      <Card title="System health">
-        <ul className="grid gap-2 text-sm sm:grid-cols-2">
-          {Object.entries(health ?? {}).map(([name, state]) => (
-            <li key={name} className="flex justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
-              <span className="text-slate-700">{pretty(name)}</span>
-              <span className={String(state).startsWith("down") || String(state).startsWith("no") ? "text-red-700" : "text-emerald-700"}>
-                {state}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+        </section>
+      ))}
     </>
   );
 }

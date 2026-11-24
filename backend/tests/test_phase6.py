@@ -192,6 +192,28 @@ def test_admin_metrics_issues_and_costs(doctor, admin, ai):  # noqa: F811
         assert a.get(f"/api/v1/admin/{path}").status_code == 403
 
 
+def test_admin_usage_shows_key_status_tokens_and_cost_without_leaking_the_key(doctor, admin, ai, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "openai_api_key", "sk-test-abcdefghijklmnop-WXYZ")
+    monkeypatch.setattr(settings, "ai_prices", '{"fake-model": [2, 10], "fake-image": [8, 30], "web_search": 0.01}')
+    a = doctor(A)
+    make_post(a)
+
+    response = admin.get("/api/v1/admin/usage")
+    usage = response.json()
+    assert usage["provider"]["key_configured"] is True and usage["provider"]["key_ending"] == "WXYZ"
+    assert "abcdefghijklmnop" not in response.text  # only the last four characters, never the key
+
+    month = usage["this_month"]
+    # research, content and safety calls at 100 in / 50 out each; one image at 10 in.
+    assert (month["calls"], month["input_tokens"], month["output_tokens"], month["posts"]) == (4, 310, 150, 1)
+    expected = (300 * 2 + 150 * 10 + 10 * 8) / 1_000_000 + 3 * 0.01  # tokens plus three web searches
+    assert month["estimated_cost_per_post_usd"] == round(round(expected, 2) / 1, 3)
+    assert [d["calls"] for d in usage["daily"]] == [4] and usage["daily"][0]["tokens"] == 460
+    assert [(t["tenant"], t["calls"]) for t in usage["tenants"]] == [(A, 4)]
+    assert abs(usage["tenants"][0]["estimated_cost_usd"] - expected) < 0.0005
+    assert a.get("/api/v1/admin/usage").status_code == 403
+
+
 def test_suspending_a_tenant_locks_its_users_out(doctor, admin):  # noqa: F811
     a, b = doctor(A), doctor(B)
     tenant_id = a.get("/api/v1/auth/me").json()["tenant_id"]

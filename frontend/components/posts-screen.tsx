@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { type PostContent, type PostDetail, type PostSummary, api } from "@/lib/api";
 
 import { PublishCard } from "./publish-card";
-import { Card, Notice, buttonClass, inputClass, pretty, quietButtonClass, useAction, useLoad } from "./ui";
+import { Card, Notice, PageHeader, buttonClass, inputClass, pretty, quietButtonClass, useAction, useLoad } from "./ui";
 
 // What the doctor sees for each pipeline status, and whether work is still going on.
 const STATUS: Record<string, { label: string; tone: string; working?: boolean }> = {
@@ -71,7 +71,10 @@ export default function PostsScreen() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Posts</h1>
+      <PageHeader
+        title="Posts and approvals"
+        description="Every post and where it is: being researched, waiting for your approval, scheduled or published. Open one to review it."
+      />
       <Notice>{error}</Notice>
       <Card>
         {posts && posts.length === 0 && (

@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { type Topic, api } from "@/lib/api";
 
-import { Card, Notice, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
+import { Card, Notice, PageHeader, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
 
 export default function CalendarScreen() {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -21,7 +21,10 @@ export default function CalendarScreen() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Content calendar</h1>
+      <PageHeader
+        title="Content calendar"
+        description="Your posting plan for the month. Each topic here is researched and drafted automatically one day before its date, then waits for your approval."
+      />
 
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-3">

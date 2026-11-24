@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 
 import { ApiError, type Topic, api } from "@/lib/api";
 
-import { Card, Notice, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
+import { Card, Notice, PageHeader, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
 
 const TABS = [
   ["suggested", "Suggestions"],
@@ -57,7 +57,10 @@ export default function TopicsScreen() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Topics</h1>
+      <PageHeader
+        title="Topics"
+        description="What you want to post about. Add your own, or let the AI suggest topics for your specialty. A planned topic becomes a post when you press “Create post” or when its calendar date arrives."
+      />
 
       <Card title="Add your own topic">
         <form

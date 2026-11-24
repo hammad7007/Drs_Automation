@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { type SocialAccount, api } from "@/lib/api";
 
-import { Card, Notice, buttonClass, pretty, quietButtonClass, useAction, useLoad } from "./ui";
+import { Card, Notice, PageHeader, buttonClass, pretty, quietButtonClass, useAction, useLoad } from "./ui";
 
 // What the callback puts in the address bar after the Facebook round-trip.
 const RESULT: Record<string, string> = {
@@ -45,7 +45,10 @@ export default function SocialScreen() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Social accounts</h1>
+      <PageHeader
+        title="Facebook, Instagram, WhatsApp"
+        description="Link the places your approved posts go. Facebook and Instagram are linked once by signing in with Facebook; WhatsApp is shared from your phone."
+      />
       {result && <Notice kind={result.kind}>{result.text}</Notice>}
       <Notice>{error || loadError}</Notice>
 
