@@ -16,7 +16,8 @@ def send(to: str, subject: str, body: str) -> None:
         message["Subject"] = subject
         message.set_content(body)
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
-            smtp.starttls()
+            if settings.smtp_starttls:
+                smtp.starttls()
             if settings.smtp_user:
                 smtp.login(settings.smtp_user, settings.smtp_password)
             smtp.send_message(message)

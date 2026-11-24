@@ -115,7 +115,24 @@ architecture document.
 - Endpoints: `/api/v1/auth/*`, `/api/v1/profile`, `/api/v1/admin/tenants`, `/health`.
   Interactive API docs at `/docs` when the server is running.
 
-## Run locally
+## Try it locally in Docker (nothing else to install)
+
+Needs Docker Desktop and a `backend/.env` containing at least `SECRET_KEY`, `OPENAI_API_KEY` and
+`TOKEN_ENCRYPTION_KEY` (see `backend/.env.example`).
+
+```bash
+docker compose -p doccontent-local -f docker-compose.local.yml up -d --build
+```
+
+- Web app: http://localhost:3000
+- Email inbox: http://localhost:8025 — sign-in codes and notifications arrive here, not in real email.
+- Admin dashboard: sign in as `admin@doccontent-local.com`.
+
+Stop with `docker compose -p doccontent-local -f docker-compose.local.yml down` (add `-v` to erase the
+data). Uploaded files and generated images are lost when the storage container is removed. Instagram
+publishing cannot work locally; Facebook publishing and everything else can.
+
+## Run for development (code reloads as you edit)
 
 Requirements: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node.js 22.
 

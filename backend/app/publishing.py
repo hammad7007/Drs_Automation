@@ -42,6 +42,11 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def public_storage() -> str:
+    """The address Instagram would download images from."""
+    return settings.s3_public_endpoint_url or settings.s3_endpoint_url
+
+
 def enqueue(job_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
     from app.worker import publish_job  # imported here so the API starts without a broker connection
 
@@ -199,7 +204,7 @@ def run_job(job_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
     try:
         if platform == "facebook":
             outcome = publishers.publish_facebook(external_id, token, caption, [storage.get(key) for key in keys])
-        elif "localhost" in settings.s3_endpoint_url or "127.0.0.1" in settings.s3_endpoint_url:
+        elif "localhost" in public_storage() or "127.0.0.1" in public_storage():
             raise publishers.PublishError(
                 "Instagram downloads images from a public address, which local development storage cannot provide."
             )

@@ -15,6 +15,18 @@ _client = boto3.client(
 )
 
 
+# Download links are signed for the address the outside world uses (signing needs no network).
+public_endpoint = settings.s3_public_endpoint_url or settings.s3_endpoint_url
+_public_client = boto3.client(
+    "s3",
+    endpoint_url=public_endpoint or None,
+    aws_access_key_id=settings.s3_access_key or None,
+    aws_secret_access_key=settings.s3_secret_key or None,
+    region_name=settings.s3_region,
+    config=Config(signature_version="s3v4"),
+)
+
+
 def put(key: str, data: bytes, content_type: str, *, download_name: str | None = None) -> None:
     extra = {}
     if download_name:
@@ -29,7 +41,7 @@ def get(key: str) -> bytes:
 
 def url(key: str, seconds: int = 900) -> str:
     """Short-lived download link; objects are never public."""
-    return _client.generate_presigned_url(
+    return _public_client.generate_presigned_url(
         "get_object", Params={"Bucket": settings.s3_bucket, "Key": key}, ExpiresIn=seconds
     )
 

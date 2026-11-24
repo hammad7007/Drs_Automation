@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     smtp_host: str = ""
     smtp_port: int = 587
+    # Encrypt the connection to the mail server. Turn off only for a local test inbox.
+    smtp_starttls: bool = True
     smtp_user: str = ""
     smtp_password: str = ""
     mail_from: str = "no-reply@localhost"
@@ -62,6 +64,9 @@ class Settings(BaseSettings):
 
     # S3-compatible storage. Leave the endpoint empty for AWS S3.
     s3_endpoint_url: str = ""
+    # Address browsers (and Instagram) use to download files, when it differs from the address
+    # the servers use. Only needed when storage is reached by an internal name, as in Docker.
+    s3_public_endpoint_url: str = ""
     s3_region: str = "us-east-1"
     s3_access_key: str = ""
     s3_secret_key: str = ""
