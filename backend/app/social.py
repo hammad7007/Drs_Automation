@@ -3,14 +3,18 @@
 The doctor signs in on facebook.com and chooses which Pages to share; we never see
 their password. What we store is a Page access token, encrypted at rest.
 """
+import base64
+import hashlib
 import hmac
+import json
 import logging
+import secrets
 import time
 import uuid
 from urllib.parse import urlencode
 
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
 
@@ -167,3 +171,37 @@ def disconnect(account_id: uuid.UUID, principal: Principal = Depends(tenant_user
         audit(s, "social.disconnected", tenant_id=principal.tenant_id, user_id=principal.user_id,
               detail={"account": f"{account.platform}:{account.name}"})  # fmt: skip
         s.delete(account)
+
+
+def _decode_signed_request(signed_request: str) -> dict:
+    """Verifies Meta's HMAC-SHA256 signed_request payload for data-deletion callbacks."""
+    if not settings.meta_app_secret:
+        raise HTTPException(503, "META_APP_SECRET is not configured")
+    try:
+        encoded_sig, encoded_payload = signed_request.split(".", 1)
+        pad = lambda s: s + "=" * (-len(s) % 4)
+        sig = base64.urlsafe_b64decode(pad(encoded_sig))
+        payload = json.loads(base64.urlsafe_b64decode(pad(encoded_payload)))
+    except Exception as error:
+        raise HTTPException(400, "Invalid signed_request") from error
+    expected = hmac.new(settings.meta_app_secret.encode(), encoded_payload.encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(sig, expected):
+        raise HTTPException(403, "Invalid signed_request signature")
+    return payload
+
+
+@router.post("/facebook/data-deletion")
+def facebook_data_deletion(signed_request: str = Form()) -> dict:
+    """Meta Platform Data Deletion Callback required for live Facebook Login apps."""
+    payload = _decode_signed_request(signed_request)
+    confirmation_code = f"DEL-{secrets.token_hex(6).upper()}"
+    with session_scope(bypass=True) as s:
+        audit(
+            s,
+            "social.meta_data_deletion",
+            detail={"meta_user_id": payload.get("user_id"), "confirmation_code": confirmation_code},
+        )
+    return {
+        "url": f"{settings.app_url}/privacy?deletion_code={confirmation_code}",
+        "confirmation_code": confirmation_code,
+    }

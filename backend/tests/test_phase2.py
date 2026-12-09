@@ -58,7 +58,7 @@ def test_onboarding_profile_round_trip(doctor):
         clinic_name="Sunrise Clinic",
         languages=["en", "ur"],
         posts_per_week=5,
-        post_formats=["carousel", "text"],
+        post_formats=["single_image"],
         platforms=["facebook", "instagram"],
         topics_to_avoid="vaccination schedules",
         onboarding_completed=True,
@@ -66,13 +66,23 @@ def test_onboarding_profile_round_trip(doctor):
     profile = client.get("/api/v1/profile").json()
     assert profile["languages"] == ["en", "ur"]
     assert profile["posts_per_week"] == 5
+    assert profile["post_formats"] == ["single_image"]
     assert profile["platforms"] == ["facebook", "instagram"]
     assert profile["onboarding_completed"] is True
+    assert client.get("/api/v1/options").json()["post_formats"] == ["single_image"]
     assert "pediatrics" in [s["code"] for s in client.get("/api/v1/options").json()["specialties"]]
 
 
 @pytest.mark.parametrize(
-    "bad", [{"languages": ["xx"]}, {"post_formats": ["hologram"]}, {"platforms": ["myspace"]}, {"posts_per_week": 9}]
+    "bad",
+    [
+        {"languages": ["xx"]},
+        {"post_formats": ["hologram"]},
+        {"post_formats": ["carousel"]},
+        {"post_formats": ["text"]},
+        {"platforms": ["myspace"]},
+        {"posts_per_week": 9},
+    ],
 )
 def test_profile_rejects_unknown_choices(login, bad):
     assert login(A).put("/api/v1/profile", json={"display_name": "Dr A", **bad}).status_code == 422
@@ -221,7 +231,7 @@ def test_ai_is_unavailable_without_a_provider_key(doctor):
 def test_ai_requests_are_limited_per_day(doctor, ai):
     client = doctor()
     ai.titles = []
-    statuses = [client.post("/api/v1/topics/suggest", json={"count": 1}).status_code for _ in range(11)]
-    assert statuses == [200] * 10 + [429]
+    statuses = [client.post("/api/v1/topics/suggest", json={"count": 1}).status_code for _ in range(6)]
+    assert statuses == [200] * 5 + [429]
     with session_scope(client.get("/api/v1/auth/me").json()["tenant_id"]) as s:
-        assert s.scalar(select(func.count()).select_from(UsageRecord)) == 10
+        assert s.scalar(select(func.count()).select_from(UsageRecord)) == 5

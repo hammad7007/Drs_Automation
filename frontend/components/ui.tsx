@@ -4,16 +4,32 @@ import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore 
 
 import { api } from "@/lib/api";
 
-/* Shared look and feel. Every screen is built from these pieces. */
+/* Medical-tech design primitives backed by CSS design tokens in app/globals.css. */
 
 export const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[15px] text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15";
-export const buttonClass =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-not-allowed disabled:opacity-50";
-export const quietButtonClass =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-400/25 disabled:cursor-not-allowed disabled:opacity-50";
+  "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[15px] text-[var(--text-primary)] transition duration-150 placeholder:text-[#8ba0aa] hover:border-[#aec1c9] focus:border-[var(--brand-primary)] focus:outline-none focus:ring-2 focus:ring-[#0d6e7a]/15";
 
-const LABELS: Record<string, string> = { en: "English", ur: "Urdu", ai: "AI suggestion" };
+export const buttonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(13,110,122,0.22)] transition duration-150 hover:bg-[var(--brand-primary-hover)] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] disabled:cursor-not-allowed disabled:opacity-50";
+
+export const aiButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--brand-ink-deep)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(11,45,57,0.20)] transition duration-150 hover:bg-[#134252] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-ink-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] disabled:cursor-not-allowed disabled:opacity-50";
+
+export const approveButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--status-success)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(20,122,88,0.22)] transition duration-150 hover:bg-[#106347] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--status-success)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+
+export const dangerButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--status-error-border)] bg-[var(--status-error-soft)] px-3.5 py-2 text-sm font-medium text-[var(--status-error)] transition duration-150 hover:border-[#e7a5a8] hover:bg-[#fce6e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#bd3338]/20 disabled:cursor-not-allowed disabled:opacity-50";
+
+export const quietButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-secondary)] transition duration-150 hover:border-[#b3c5cd] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d6e7a]/20 disabled:cursor-not-allowed disabled:opacity-50";
+
+const LABELS: Record<string, string> = {
+  en: "English",
+  ur: "Urdu",
+  ai: "AI suggestion",
+  single_image: "Single image",
+};
 
 /** "single_image" -> "Single image" */
 export function pretty(code: string): string {
@@ -25,7 +41,7 @@ export function today(): string {
   return new Date().toISOString().slice(0, 10); // UTC, same as the backend
 }
 
-// Simple line icons (24x24, stroked). One path string each.
+// Clean 24x24 stroked line icons.
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   topics: "M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z",
@@ -48,24 +64,59 @@ const ICONS = {
   pulse: "M3 12h4l2-5 4 10 2-5h6",
   arrow: "M5 12h14M13 6l6 6-6 6",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zM9 12l2 2 4-4",
+  sparkle: "M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3L6.3 17.7",
+  image: "M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM8.5 10.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM21 15l-5-5L5 19",
+  download: "M12 3v12M7 10l5 5 5-5M4 20h16",
+  copy: "M8 8h10a2 2 0 012 2v10a2 2 0 01-2 2H8a2 2 0 01-2-2V10a2 2 0 012-2zM16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2",
+  phone: "M6.5 3h3l1.5 4-2 1.5a11 11 0 005.5 5.5L16 12l4 1.5v3a2 2 0 01-2.2 2A15.5 15.5 0 014.5 5.2 2 2 0 016.5 3z",
+  mail: "M4 6h16a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2zm0 2l8 5 8-5",
+  expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  close: "M6 6l12 12M18 6L6 18",
+  edit: "M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z",
 } as const;
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, className = "size-5" }: { name: IconName; className?: string }) {
+export function Icon({ name, className = "size-[18px]" }: { name: IconName; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${className}`}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
       <path d={ICONS[name]} />
     </svg>
   );
 }
 
-/** Title, one line of explanation, and the page's main actions. */
-export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+/** Crisp medical-tech page header with clean hierarchy and actions. */
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+  children,
+}: {
+  title: string;
+  description?: string;
+  eyebrow?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 print:hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-slate-600">{description}</p>}
+        {eyebrow && (
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--brand-primary)]">
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.025em] text-[var(--text-primary)] sm:text-[1.85rem]">
+          {title}
+        </h1>
+        {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">{description}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
@@ -74,22 +125,49 @@ export function PageHeader({ title, description, children }: { title: string; de
 
 export function Notice({ kind = "error", children }: { kind?: "error" | "info"; children: ReactNode }) {
   if (!children) return null;
-  const tone = kind === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-teal-200 bg-teal-50 text-teal-900";
+  const tone =
+    kind === "error"
+      ? "border-[var(--status-error-border)] bg-[var(--status-error-soft)] text-[var(--status-error)]"
+      : "border-[var(--brand-primary-border)] bg-[var(--brand-primary-soft)] text-[#0b4f58]";
   return (
-    <p role={kind === "error" ? "alert" : "status"} className={`rounded-lg border px-3.5 py-2.5 text-sm ${tone}`}>
+    <p role={kind === "error" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm leading-relaxed ${tone}`}>
       {children}
     </p>
   );
 }
 
-export function Card({ title, description, aside, children }: { title?: string; description?: string; aside?: ReactNode; children: ReactNode }) {
+const TONES = {
+  teal: "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)] border-[var(--brand-primary-border)]",
+  cyan: "bg-[var(--status-info-soft)] text-[var(--status-info)] border-[var(--status-info-border)]",
+  emerald: "bg-[var(--status-success-soft)] text-[var(--status-success)] border-[var(--status-success-border)]",
+  amber: "bg-[var(--status-warning-soft)] text-[var(--status-warning)] border-[var(--status-warning-border)]",
+  rose: "bg-[var(--status-error-soft)] text-[var(--status-error)] border-[var(--status-error-border)]",
+  red: "bg-[var(--status-error-soft)] text-[var(--status-error)] border-[var(--status-error-border)]",
+  slate: "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
+  indigo: "bg-[var(--status-info-soft)] text-[var(--status-info)] border-[var(--status-info-border)]",
+  violet: "bg-[var(--brand-secondary-soft)] text-[#1f6a5f] border-[var(--brand-secondary-border)]",
+};
+export type Tone = keyof typeof TONES;
+
+export function Card({
+  title,
+  description,
+  aside,
+  children,
+}: {
+  title?: string;
+  description?: string;
+  aside?: ReactNode;
+  accent?: Tone;
+  children: ReactNode;
+}) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[0_1px_2px_rgba(11,45,57,0.04),0_4px_12px_rgba(11,45,57,0.02)] sm:p-6">
       {(title || aside) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            {title && <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
-            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+            {title && <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-[var(--text-muted)]">{description}</p>}
           </div>
           {aside}
         </div>
@@ -99,35 +177,68 @@ export function Card({ title, description, aside, children }: { title?: string; 
   );
 }
 
-const TONES = {
-  teal: "bg-teal-50 text-teal-700",
-  amber: "bg-amber-50 text-amber-700",
-  red: "bg-red-50 text-red-700",
-  slate: "bg-slate-100 text-slate-600",
-  indigo: "bg-indigo-50 text-indigo-700",
+const STAT_ICON_TONE: Record<Tone, string> = {
+  teal: "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]",
+  cyan: "bg-[var(--status-info-soft)] text-[var(--status-info)]",
+  emerald: "bg-[var(--status-success-soft)] text-[var(--status-success)]",
+  amber: "bg-[var(--status-warning-soft)] text-[var(--status-warning)]",
+  rose: "bg-[var(--status-error-soft)] text-[var(--status-error)]",
+  red: "bg-[var(--status-error-soft)] text-[var(--status-error)]",
+  slate: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
+  indigo: "bg-[var(--status-info-soft)] text-[var(--status-info)]",
+  violet: "bg-[var(--brand-secondary-soft)] text-[#1f6a5f]",
 };
-export type Tone = keyof typeof TONES;
 
-/** A number with a label, used on dashboards. */
-export function Stat({ label, value, hint, icon, tone = "teal" }: { label: string; value: ReactNode; hint?: string; icon?: IconName; tone?: Tone }) {
+/** Grounded KPI metric tile with crisp tabular numerals. */
+export function Stat({
+  label,
+  value,
+  hint,
+  icon,
+  tone = "teal",
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  icon?: IconName;
+  tone?: Tone;
+}) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      {icon && (
-        <span className={`flex size-10 items-center justify-center rounded-xl ${TONES[tone]}`}>
-          <Icon name={icon} />
-        </span>
-      )}
-      <div className="min-w-0">
-        <p className="text-sm text-slate-500">{label}</p>
-        <p className="truncate text-2xl font-bold tracking-tight text-slate-900">{value}</p>
-        {hint && <p className="text-xs text-slate-500">{hint}</p>}
+    <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[0_1px_2px_rgba(11,45,57,0.04)] transition duration-150 hover:border-[var(--border-strong)]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
+        {icon && (
+          <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${STAT_ICON_TONE[tone]}`}>
+            <Icon name={icon} className="size-4" />
+          </span>
+        )}
       </div>
+      <p className="mt-2.5 truncate text-[1.75rem] font-semibold leading-none tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">
+        {value}
+      </p>
+      {hint && <p className="mt-2 truncate text-xs text-[var(--text-muted)]">{hint}</p>}
     </div>
   );
 }
 
 export function Badge({ tone = "slate", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
+  return (
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function LoadingState({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-8 text-sm text-[var(--text-secondary)]"
+    >
+      <span className="size-4 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-[var(--brand-primary)]" />
+      <span>{label}</span>
+    </div>
+  );
 }
 
 /** The part of the address after "#", kept in sync as it changes. */

@@ -5,8 +5,10 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PYTHONUNBUFFERED=1
 WORKDIR /app
 
-# Playwright's bundled Node needs libatomic, which the slim image does not include.
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
+# Playwright's bundled Node needs libatomic; bundled Noto/DejaVu fonts ensure reliable offline rendering.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libatomic1 fonts-noto-core fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev

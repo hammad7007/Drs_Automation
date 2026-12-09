@@ -44,7 +44,10 @@ def revise(draft: Draft, claims: list[str], languages: list[str], request: str) 
         f"Verified claims:\n{numbered}\n\nCurrent draft:\n{draft.model_dump_json()}"
     )
     revision, usage = complete_json(
-        system=REVISER_PROMPT.format(allowed=", ".join(settings.languages)), user=user, schema=Revision
+        system=REVISER_PROMPT.format(allowed=", ".join(settings.languages)),
+        user=user,
+        schema=Revision,
+        model=settings.openai_fast_model,
     )
     # Never trust the model with configuration: only supported languages, and at least one.
     revision.languages = [code for code in dict.fromkeys(revision.languages) if code in settings.languages] or languages

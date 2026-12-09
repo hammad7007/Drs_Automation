@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app import pricing
 from app.auth import Principal, tenant_user
 from app.config import settings
 from app.db import audit, session_scope
@@ -253,7 +254,7 @@ def _ai_context(s: Session, principal: Principal) -> tuple[DoctorProfile, str]:
         select(ContentTopic.title)
         .where(ContentTopic.doctor_id == doctor.id)
         .order_by(ContentTopic.created_at.desc())
-        .limit(300)
+        .limit(40)
     ).all()
     context = "\n".join(
         [
@@ -270,12 +271,13 @@ def _ai_context(s: Session, principal: Principal) -> tuple[DoctorProfile, str]:
 
 
 def _ideas(principal: Principal, context: str, count: int, month_label: str) -> list[TopicIdea]:
-    """Calls the model outside any database transaction, then records the usage."""
+    """Calls the fast model outside any database transaction, then records the usage."""
     try:
         result, usage = complete_json(
             system=SYSTEM_PROMPT,
             user=f"Propose {count} topics for {month_label}.\n\n{context}",
             schema=TopicIdeas,
+            model=settings.openai_fast_model,
         )
     except LLMUnavailable as error:
         raise HTTPException(503, f"AI topic suggestions are unavailable: {error}") from error
@@ -283,11 +285,16 @@ def _ideas(principal: Principal, context: str, count: int, month_label: str) -> 
         s.add(
             UsageRecord(
                 tenant_id=principal.tenant_id,
+                user_id=principal.user_id,
                 kind="topic_ideas",
                 provider=usage.provider,
                 model=usage.model,
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
+                duration_ms=usage.duration_ms,
+                estimated_cost_usd=pricing.estimate_cost_decimal(
+                    "topic_ideas", usage.model, usage.input_tokens, usage.output_tokens, usage.units
+                ),
             )
         )
     return result.topics[:count]

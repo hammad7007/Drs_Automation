@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.config import settings
 from app.content import Draft
 from app.llm import Usage, complete_json
 
@@ -82,5 +83,6 @@ def review(draft: Draft, claims: list[str]) -> tuple[list[Flag], Usage]:
         system=REVIEWER_PROMPT,
         user=f"Verified claims:\n{numbered}\n\nContent:\n{draft.model_dump_json()}",
         schema=Flags,
+        model=settings.openai_fast_model,
     )
     return result.flags, usage

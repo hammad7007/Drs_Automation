@@ -19,7 +19,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     APP_URL: http://localhost:3000
     COOKIE_SECURE: "false"
-    # Sign in with this address to get the admin dashboard.
+    # Sign in with this address (OTP) OR use SUPERADMIN_USERNAME / SUPERADMIN_PASSWORD from backend/.env at /admin.
     PLATFORM_ADMIN_EMAILS: admin@doccontent-local.com
     # Files: a local S3 stand-in. Containers reach it as "s3"; your browser reaches it on localhost:9100.
     S3_ENDPOINT_URL: http://s3:9090
@@ -33,8 +33,13 @@ x-backend: &backend
     SMTP_STARTTLS: "false"
     SMTP_USER: ""
     SMTP_PASSWORD: ""
-    MAIL_FROM: DocContent AI <no-reply@doccontent-local.com>
-    BANK_DETAILS: "Test Bank Ltd\nAccount title: DocContent AI (local test)\nIBAN: PK00 TEST 0000 0000 0000 0000"
+    MAIL_FROM: Prolume <no-reply@prolume-local.com>
+    BANK_DETAILS: "Test Bank Ltd\nAccount title: Prolume (local test)\nIBAN: PK00 TEST 0000 0000 0000 0000"
+    # Self-hosted WAHA WhatsApp gateway (same container network; QR dashboard also at http://localhost:3001)
+    WHATSAPP_PROVIDER: waha
+    WAHA_BASE_URL: http://waha:3000
+    WAHA_API_KEY: local-waha-key
+    WAHA_SESSION: default
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -109,5 +114,20 @@ services:
     ports:
       - "8025:8025"
 
+  # Self-hosted WAHA WhatsApp HTTP API (internal http://waha:3000, local UI http://localhost:3001)
+  waha:
+    image: devlikeapro/waha:latest
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      WAHA_API_KEY: local-waha-key
+      WAHA_PRINT_QR: "false"
+    volumes:
+      - waha_data:/app/.sessions
+
 volumes:
   pgdata: {}
+  waha_data: {}

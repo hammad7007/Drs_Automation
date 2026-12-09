@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { type Topic, api } from "@/lib/api";
 
-import { Card, Notice, PageHeader, buttonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
+import { Badge, Card, Notice, PageHeader, aiButtonClass, inputClass, pretty, quietButtonClass, today, useAction, useLoad } from "./ui";
 
 export default function CalendarScreen() {
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -22,13 +23,14 @@ export default function CalendarScreen() {
   return (
     <>
       <PageHeader
+        eyebrow="Publishing schedule"
         title="Content calendar"
-        description="Your posting plan for the month. Each topic here is researched and drafted automatically one day before its date, then waits for your approval."
+        description="Your monthly editorial plan. Each scheduled topic automatically researches and designs a single-image poster one day before its date."
       />
 
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--text-primary)]">
             Month
             <input
               type="month"
@@ -38,16 +40,15 @@ export default function CalendarScreen() {
             />
           </label>
           <button
-            className={buttonClass}
+            className={aiButtonClass}
             disabled={busy}
             onClick={() => act(() => api("/topics/calendar", { json: { month } }))}
           >
-            {busy ? "Working…" : `Plan ${label} with AI`}
+            {busy ? "Planning month…" : `Plan ${label}`}
           </button>
         </div>
-        <p className="mt-3 text-sm text-slate-500">
-          The AI fills your free posting days for the month, following the posts-per-week setting in your profile.
-          Days that already have a topic are left alone. You can move or remove anything it suggests.
+        <p className="mt-3 text-xs text-[var(--text-muted)]">
+          Fills open posting days based on your posts-per-week setting without overwriting existing entries.
         </p>
       </Card>
 
@@ -55,13 +56,16 @@ export default function CalendarScreen() {
 
       <Card title={label}>
         {topics && topics.length === 0 && (
-          <p className="py-6 text-center text-sm text-slate-500">Nothing scheduled for this month yet.</p>
+          <p className="py-10 text-center text-sm text-[var(--text-muted)]">Nothing scheduled for {label} yet.</p>
         )}
-        <ul className="divide-y divide-slate-200">
+        <ul className="divide-y divide-[var(--border-subtle)]">
           {(topics ?? []).map((topic) => (
-            <li key={topic.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-start gap-3">
-                <time dateTime={topic.scheduled_for!} className="w-24 shrink-0 text-sm font-semibold text-teal-800">
+            <li key={topic.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3.5">
+                <time
+                  dateTime={topic.scheduled_for!}
+                  className="w-24 shrink-0 rounded-lg border border-[var(--brand-primary-border)] bg-[var(--brand-primary-soft)] px-2.5 py-2 text-center text-xs font-semibold text-[var(--brand-primary)] tabular-nums"
+                >
                   {new Date(`${topic.scheduled_for}T00:00:00`).toLocaleDateString(undefined, {
                     weekday: "short",
                     day: "numeric",
@@ -69,14 +73,20 @@ export default function CalendarScreen() {
                   })}
                 </time>
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900">{topic.title}</p>
-                  <p className="text-sm text-slate-500">
-                    {topic.status === "used" ? "Post created" : pretty(topic.source)}
-                    {topic.notes ? ` · ${topic.notes}` : ""}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-[var(--text-primary)]">{topic.title}</p>
+                    <Badge tone={topic.status === "used" ? "emerald" : "teal"}>
+                      {topic.status === "used" ? "Image post created" : pretty(topic.source)}
+                    </Badge>
+                  </div>
+                  {topic.notes && <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{topic.notes}</p>}
                 </div>
               </div>
-              {topic.status !== "used" && (
+              {topic.status === "used" ? (
+                <Link href="/posts" className={quietButtonClass}>
+                  Open posts →
+                </Link>
+              ) : (
                 <div className="flex shrink-0 items-center gap-2">
                   <input
                     type="date"
@@ -88,7 +98,7 @@ export default function CalendarScreen() {
                       e.target.value &&
                       act(() => api(`/topics/${topic.id}`, { method: "PATCH", json: { scheduled_for: e.target.value } }))
                     }
-                    className={`${inputClass} w-auto text-sm`}
+                    className={`${inputClass} !w-[9.75rem] py-2 text-sm`}
                   />
                   <button
                     className={quietButtonClass}

@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 import { type FormOptions, type Profile, api } from "@/lib/api";
 
 import { ProfileFields, SECTIONS, cleanProfile } from "./profile-form";
-import { Card, Notice, buttonClass, useAction, useLoad } from "./ui";
+import { Card, LoadingState, Notice, PageHeader, buttonClass, useAction, useLoad } from "./ui";
 
 export default function ProfileScreen() {
   const { data: options, error: optionsError } = useLoad<FormOptions>("/options");
@@ -13,7 +13,9 @@ export default function ProfileScreen() {
   const { busy, error, run } = useAction();
   const [saved, setSaved] = useState(false);
 
-  if (!options || !profile) return <Notice>{optionsError || profileError}</Notice>;
+  if (!options || !profile) {
+    return optionsError || profileError ? <Notice>{optionsError || profileError}</Notice> : <LoadingState label="Loading doctor profile…" />;
+  }
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -25,7 +27,11 @@ export default function ProfileScreen() {
 
   return (
     <form onSubmit={save} className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold text-slate-900">Profile settings</h1>
+      <PageHeader
+        eyebrow="Practice identity"
+        title="Doctor profile"
+        description="Manage your clinical credentials, target patient audience, tone, languages, and poster disclaimer."
+      />
       {SECTIONS.map((title, section) => (
         <Card key={title} title={title}>
           <ProfileFields

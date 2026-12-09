@@ -3,18 +3,22 @@
 import type { FormOptions } from "@/lib/api";
 
 import { BrandForm, DocumentsManager } from "./brand-form";
-import { Card, Notice, useLoad } from "./ui";
+import { Card, LoadingState, Notice, PageHeader, useLoad } from "./ui";
 
 export default function BrandScreen() {
   const { data: options, error } = useLoad<FormOptions>("/options");
-  if (!options) return <Notice>{error}</Notice>;
+  if (!options) return error ? <Notice>{error}</Notice> : <LoadingState label="Loading brand settings…" />;
   return (
     <>
-      <h1 className="text-2xl font-bold text-slate-900">Brand settings</h1>
-      <Card title="Colours, fonts and logo">
+      <PageHeader
+        eyebrow="Visual identity"
+        title="Brand & portrait"
+        description="Configure your portrait photo, clinic logo, colours, and English typography rendered onto every single-image poster."
+      />
+      <Card title="Colours, fonts, portrait & clinic logo">
         <BrandForm options={options} />
       </Card>
-      <Card title="Your materials">
+      <Card title="Reference materials">
         <DocumentsManager />
       </Card>
     </>

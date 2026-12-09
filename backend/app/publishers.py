@@ -3,7 +3,6 @@
 Each publish function returns (external post id, public URL) or raises PublishError,
 which says whether a retry is safe and whether the doctor must reconnect the account.
 """
-import json
 import time
 
 import httpx
@@ -56,20 +55,12 @@ def graph(method: str, path: str, *, token: str | None = None, params: dict | No
 
 
 def publish_facebook(page_id: str, token: str, caption: str, images: list[bytes]) -> tuple[str, str]:
-    """Text post, single photo, or a multi-photo post on a Facebook Page."""
+    """Single-image photo post on a Facebook Page."""
     if not images:
-        post_id = graph("POST", f"/{page_id}/feed", token=token, data={"message": caption})["id"]
-    elif len(images) == 1:
-        result = graph("POST", f"/{page_id}/photos", token=token, data={"caption": caption},
-                       files={"source": ("post.jpg", images[0], "image/jpeg")})  # fmt: skip
-        post_id = result.get("post_id") or result["id"]
-    else:
-        attached = {}
-        for index, image in enumerate(images):
-            photo = graph("POST", f"/{page_id}/photos", token=token, data={"published": "false"},
-                          files={"source": (f"slide-{index + 1}.jpg", image, "image/jpeg")})  # fmt: skip
-            attached[f"attached_media[{index}]"] = json.dumps({"media_fbid": photo["id"]})
-        post_id = graph("POST", f"/{page_id}/feed", token=token, data={"message": caption, **attached})["id"]
+        raise PublishError("Facebook posts must include an image")
+    result = graph("POST", f"/{page_id}/photos", token=token, data={"caption": caption},
+                   files={"source": ("post.jpg", images[0], "image/jpeg")})  # fmt: skip
+    post_id = result.get("post_id") or result["id"]
     try:
         url = graph("GET", f"/{post_id}", token=token, params={"fields": "permalink_url"}).get("permalink_url")
     except PublishError:
@@ -90,21 +81,11 @@ def _wait_until_ready(container_id: str, token: str) -> None:
 
 
 def publish_instagram(account_id: str, token: str, caption: str, image_urls: list[str]) -> tuple[str, str]:
-    """Single image or carousel. Instagram fetches the images itself, so the URLs must be public."""
+    """Single-image post. Instagram fetches the image itself, so the URL must be public."""
     if not image_urls:
         raise PublishError("Instagram posts need an image")
-    if len(image_urls) == 1:
-        container = graph("POST", f"/{account_id}/media", token=token,
-                          data={"image_url": image_urls[0], "caption": caption})["id"]  # fmt: skip
-    else:
-        children = []
-        for url in image_urls[:10]:
-            child = graph("POST", f"/{account_id}/media", token=token,
-                          data={"image_url": url, "is_carousel_item": "true"})["id"]  # fmt: skip
-            _wait_until_ready(child, token)
-            children.append(child)
-        container = graph("POST", f"/{account_id}/media", token=token,
-                          data={"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption})["id"]  # fmt: skip
+    container = graph("POST", f"/{account_id}/media", token=token,
+                      data={"image_url": image_urls[0], "caption": caption})["id"]  # fmt: skip
     _wait_until_ready(container, token)
     media_id = graph("POST", f"/{account_id}/media_publish", token=token, data={"creation_id": container})["id"]
     try:

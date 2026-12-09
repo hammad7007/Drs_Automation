@@ -4,9 +4,16 @@
 #
 # File storage is NOT in this stack: use a real S3-compatible service (see .env.prod.example).
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-backend: &backend
   build: ./backend
   restart: unless-stopped
+  logging: *default-logging
   environment: &backend-env
     ENV: production
     DATABASE_URL: postgresql+psycopg://doccontent_app:${APP_DB_PASSWORD}@postgres:5432/doccontent
@@ -16,11 +23,33 @@ x-backend: &backend
     COOKIE_SECURE: "true"
     SECRET_KEY: ${SECRET_KEY}
     TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
-    PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS}
+    PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+    PLATFORM_ADMIN_ROLES: ${PLATFORM_ADMIN_ROLES:-}
+    SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-}
+    SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+    ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
     OPENAI_API_KEY: ${OPENAI_API_KEY}
+    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6.2-sol}
+    OPENAI_FAST_MODEL: ${OPENAI_FAST_MODEL:-gpt-6-luna}
+    OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-gpt-image-2}
+    OPENAI_IMAGE_QUALITY: ${OPENAI_IMAGE_QUALITY:-low}
+    RESEARCH_CACHE_TTL_DAYS: ${RESEARCH_CACHE_TTL_DAYS:-14}
     META_APP_ID: ${META_APP_ID}
     META_APP_SECRET: ${META_APP_SECRET}
+    WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-waha}
+    WAHA_BASE_URL: ${WAHA_BASE_URL:-http://waha:3000}
+    WAHA_API_KEY: ${WAHA_API_KEY:-}
+    WAHA_SESSION: ${WAHA_SESSION:-default}
+    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+    WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+    WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v21.0}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+    TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+    TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
     S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+    S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-}
     S3_REGION: ${S3_REGION}
     S3_ACCESS_KEY: ${S3_ACCESS_KEY}
     S3_SECRET_KEY: ${S3_SECRET_KEY}
@@ -35,12 +64,13 @@ x-backend: &backend
     migrate:
       condition: service_completed_successfully
     redis:
-      condition: service_started
+      condition: service_healthy
 
 services:
   proxy:
     image: caddy:2
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "80:80"
       - "443:443"
@@ -50,15 +80,33 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on:
-      - web
-      - api
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
 
   web:
     build: ./frontend
     restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/login > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   api:
     <<: *backend
+    healthcheck:
+      test: ["CMD", "uv", "run", "--no-sync", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   worker:
     <<: *backend
@@ -73,6 +121,7 @@ services:
   migrate:
     build: ./backend
     restart: "no"
+    logging: *default-logging
     environment:
       <<: *backend-env
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
@@ -84,6 +133,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: doccontent
@@ -98,10 +148,30 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  waha:
+    image: devlikeapro/waha:latest
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_PRINT_QR: "false"
+    volumes:
+      - waha_data:/app/.sessions
 
 volumes:
   pgdata: {}
   redisdata: {}
   caddy_data: {}
+  waha_data: {}

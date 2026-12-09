@@ -31,6 +31,7 @@ TITLES = {
     "publishing_failed": "A post could not be published",
     "subscription_expiring": "Your plan is about to end",
     "subscription_expired": "Your plan has ended",
+    "subscription_updated": "Your subscription was updated",
     "payment_received": "Payment received",
 }
 EMAILED = set(TITLES) - {"topics_suggested"}
@@ -46,11 +47,12 @@ def deliver(tenant_id: uuid.UUID) -> None:
         pending = s.execute(
             select(Notification, User.email)
             .join(User, User.id == Notification.user_id)
-            .where(Notification.emailed_at.is_(None), Notification.kind.in_(EMAILED))
+            .where(Notification.emailed_at.is_(None), Notification.kind.in_(EMAILED), User.email.is_not(None))
         ).all()
         for notification, email in pending:
             try:
-                mail.send(email, notification.title, f"{notification.body}\n\nOpen DocContent AI: {settings.app_url}/posts")
+                post_link = f"{settings.app_url}/posts?id={notification.post_id}" if notification.post_id else f"{settings.app_url}/posts"
+                mail.send(email, notification.title, f"{notification.body}\n\nOpen Prolume: {post_link}")
                 notification.emailed_at = datetime.now(timezone.utc)
             except Exception:  # a mail problem must never break the pipeline; it is retried on the next delivery
                 log.exception("could not email notification %s", notification.id)
@@ -80,3 +82,30 @@ def mark_all_read(principal: Principal = Depends(tenant_user)) -> None:
             .where(Notification.user_id == principal.user_id, Notification.read_at.is_(None))
             .values(read_at=datetime.now(timezone.utc))
         )
+
+
+@router.post("/{notification_id}/read", status_code=204)
+def mark_one_read(notification_id: uuid.UUID, principal: Principal = Depends(tenant_user)) -> None:
+    """Mark a single notification as read (and any unread notifications pointing to the same post)."""
+    now = datetime.now(timezone.utc)
+    with session_scope(principal.tenant_id) as s:
+        row = s.scalar(
+            select(Notification).where(
+                Notification.id == notification_id,
+                Notification.user_id == principal.user_id,
+            )
+        )
+        if row is None:
+            return
+        if row.post_id is not None:
+            s.execute(
+                update(Notification)
+                .where(
+                    Notification.user_id == principal.user_id,
+                    Notification.post_id == row.post_id,
+                    Notification.read_at.is_(None),
+                )
+                .values(read_at=now)
+            )
+        elif row.read_at is None:
+            row.read_at = now

@@ -19,7 +19,7 @@ from app.models import DoctorBranding, DoctorProfile, KnowledgeDocument, Special
 
 router = APIRouter(prefix="/api/v1", tags=["onboarding"])
 
-POST_FORMATS = ["single_image", "infographic", "carousel", "poster", "video_script", "reel_script", "text"]
+POST_FORMATS = ["single_image"]
 PLATFORMS = ["facebook", "instagram", "whatsapp", "linkedin", "website"]
 # Fonts must be bundled with the image renderer (Phase 3), so the list is fixed here.
 FONTS = ["Inter", "Poppins", "Merriweather", "Noto Sans", "Noto Naskh Arabic", "Noto Nastaliq Urdu"]
@@ -207,6 +207,7 @@ def _branding_out(branding: DoctorBranding) -> dict:
         "heading_font": branding.heading_font,
         "body_font": branding.body_font,
         "logo_url": storage.url(branding.logo_key) if branding.logo_key else None,
+        "photo_url": storage.url(branding.photo_key) if branding.photo_key else None,
     }
 
 
@@ -240,6 +241,22 @@ def upload_logo(file: UploadFile, principal: Principal = Depends(tenant_user)) -
         storage.put(key, data, content_type)
         old_key, branding.logo_key = branding.logo_key, key
         audit(s, "branding.logo_uploaded", tenant_id=principal.tenant_id, user_id=principal.user_id)
+        result = _branding_out(branding)
+    if old_key:
+        storage.delete(old_key)
+    return result
+
+
+@router.post("/branding/photo")
+def upload_photo(file: UploadFile, principal: Principal = Depends(tenant_user)) -> dict:
+    """Doctor portrait photo featured on the top-left of generated infographic posts."""
+    data, content_type, ext = _read_upload(file, IMAGE_TYPES)
+    key = f"{principal.tenant_id}/photo/{uuid.uuid4()}.{ext}"
+    with session_scope(principal.tenant_id) as s:
+        branding = _branding(s, principal)
+        storage.put(key, data, content_type)
+        old_key, branding.photo_key = branding.photo_key, key
+        audit(s, "branding.photo_uploaded", tenant_id=principal.tenant_id, user_id=principal.user_id)
         result = _branding_out(branding)
     if old_key:
         storage.delete(old_key)

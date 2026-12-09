@@ -29,10 +29,25 @@ class Tenant(Updated, Base):
 class User(Updated, Base):
     __tablename__ = "users"
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id"))
-    email: Mapped[str]
+    email: Mapped[str | None]
+    canonical_email: Mapped[str | None]
     phone: Mapped[str | None]
+    phone_verified_at: Mapped[datetime | None]
+    signup_ip_hash: Mapped[str | None]
+    username: Mapped[str | None]
+    password_hash: Mapped[str | None]
+    google_sub: Mapped[str | None]
     role: Mapped[str]
+    admin_role: Mapped[str | None]
     is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class TrialClaim(Base):
+    __tablename__ = "trial_claims"
+    phone_hash: Mapped[str]
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    ip_hash: Mapped[str | None]
 
 
 class SessionRow(Base):
@@ -44,7 +59,9 @@ class SessionRow(Base):
 
 class LoginCode(Base):
     __tablename__ = "login_codes"
-    email: Mapped[str]
+    email: Mapped[str | None]
+    phone: Mapped[str | None]
+    channel: Mapped[str] = mapped_column(default="email")
     code_hash: Mapped[str]
     attempts: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
@@ -130,6 +147,7 @@ class DoctorBranding(Updated, Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     doctor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("doctor_profiles.id"))
     logo_key: Mapped[str | None]
+    photo_key: Mapped[str | None]
     primary_color: Mapped[str] = mapped_column(default="#0F766E")
     secondary_color: Mapped[str] = mapped_column(default="#134E4A")
     accent_color: Mapped[str] = mapped_column(default="#F59E0B")
@@ -162,12 +180,16 @@ class ContentTopic(Updated, Base):
 class UsageRecord(Base):
     __tablename__ = "usage_records"
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    post_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content_posts.id"))
     kind: Mapped[str]
     provider: Mapped[str]
     model: Mapped[str]
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
     units: Mapped[int] = mapped_column(default=0)
+    duration_ms: Mapped[int] = mapped_column(default=0)
+    estimated_cost_usd: Mapped[Decimal | None]
 
 
 class ContentPost(Updated, Base):
@@ -180,6 +202,9 @@ class ContentPost(Updated, Base):
     languages: Mapped[list[str]] = mapped_column(ARRAY(Text))
     status: Mapped[str]
     error: Mapped[str | None]
+    progress_stage: Mapped[str | None]
+    progress_message: Mapped[str | None]
+    generation_ms: Mapped[int | None]
     current_version_id: Mapped[uuid.UUID | None]
     scheduled_for: Mapped[date | None]
 
@@ -310,6 +335,62 @@ class ResearchClaim(Base):
     note: Mapped[str | None]
     page_hash: Mapped[str | None]
     fetched_at: Mapped[datetime | None]
+
+
+class ResearchCache(Base):
+    __tablename__ = "research_cache"
+    cache_key: Mapped[str]
+    topic: Mapped[str]
+    specialty: Mapped[str]
+    market: Mapped[str]
+    summary: Mapped[str]
+    conflicts: Mapped[list] = mapped_column(JSONB, default=list)
+    claims: Mapped[list] = mapped_column(JSONB, default=list)
+    model: Mapped[str]
+    hit_count: Mapped[int] = mapped_column(default=0)
+    expires_at: Mapped[datetime]
+
+
+class SubscriptionEvent(Base):
+    __tablename__ = "subscription_events"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    subscription_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subscriptions.id"))
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    event: Mapped[str]
+    from_plan: Mapped[str | None]
+    to_plan: Mapped[str | None]
+    from_period_end: Mapped[date | None]
+    to_period_end: Mapped[date | None]
+    note: Mapped[str | None]
+
+
+class ShareLog(Base):
+    __tablename__ = "share_logs"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content_posts.id"))
+    version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content_versions.id"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    channel: Mapped[str]
+    recipient: Mapped[str | None]
+    language: Mapped[str] = mapped_column(default="en")
+    status: Mapped[str]
+    external_id: Mapped[str | None]
+    error: Mapped[str | None]
+
+
+class WhatsAppConfig(Updated, Base):
+    __tablename__ = "whatsapp_configs"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    doctor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("doctor_profiles.id"))
+    provider: Mapped[str] = mapped_column(default="cloud_api")
+    phone_number_id: Mapped[str | None]
+    business_account_id: Mapped[str | None]
+    display_phone: Mapped[str | None]
+    verified_name: Mapped[str | None]
+    waha_base_url: Mapped[str | None]
+    waha_session: Mapped[str | None] = mapped_column(default="default")
+    token_ciphertext: Mapped[bytes | None]
+    status: Mapped[str] = mapped_column(default="connected")
 
 
 class AuditLog(Base):

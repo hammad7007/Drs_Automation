@@ -202,14 +202,21 @@ def run_job(job_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
 
     outcome: tuple[str, str] | publishers.PublishError
     try:
+        if not keys:
+            raise publishers.PublishError("This post does not have a rendered image for the selected language.")
+        image_keys = keys[:1]  # always publish a single image
         if platform == "facebook":
-            outcome = publishers.publish_facebook(external_id, token, caption, [storage.get(key) for key in keys])
-        elif "localhost" in public_storage() or "127.0.0.1" in public_storage():
+            outcome = publishers.publish_facebook(external_id, token, caption, [storage.get(key) for key in image_keys])
+        elif public_storage() and (
+            not public_storage().startswith("https://")
+            or "localhost" in public_storage()
+            or "127.0.0.1" in public_storage()
+        ):
             raise publishers.PublishError(
                 "Instagram downloads images from a public address, which local development storage cannot provide."
             )
         else:
-            outcome = publishers.publish_instagram(external_id, token, caption, [storage.url(key, 3600) for key in keys])
+            outcome = publishers.publish_instagram(external_id, token, caption, [storage.url(key, 3600) for key in image_keys])
     except publishers.PublishError as error:
         outcome = error
     except Exception as error:  # unknown outcome: never retry blindly, it could post twice

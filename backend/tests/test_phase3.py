@@ -68,18 +68,23 @@ def ai(monkeypatch):
             self.page = " ".join(QUOTES)
             self.writer_input = ""
             self.fail = False
+            self.models: list[tuple[str, str | None]] = []
 
-        def __call__(self, *, system, user, schema, web_domains=None):
+        def __call__(self, *, system, user, schema, web_domains=None, model=None):
             usage = Usage("fake", "fake-model", 100, 50, 3 if web_domains else 0)
             if self.fail:
                 raise RuntimeError("provider exploded")
             if schema is ResearchOut:
                 assert web_domains, "research must be restricted to trusted domains"
+                self.models.append(("research", model))
                 return ResearchOut(summary="Sources agree.", claims=self.claims, conflicts=self.conflicts), usage
             if schema is Flags:
+                self.models.append(("safety", model))
                 return Flags(flags=self.flags), usage
             if "Translate" in system:
+                self.models.append(("translate", model))
                 return self.draft.model_copy(update={"title": "چھوٹے بچوں میں بخار"}), usage
+            self.models.append(("content", model))
             self.writer_input = user
             return self.draft, usage
 
@@ -159,19 +164,21 @@ def test_usage_is_metered_per_step(doctor, ai):
     assert records["research"].units == 3 and records["image"].units == 1
 
 
-def test_urdu_carousel_renders_every_slide_in_both_languages(doctor, ai):
-    client = doctor(languages=["en", "ur"], post_formats=["carousel"])
+def test_bilingual_post_renders_single_image_per_language(doctor, ai):
+    client = doctor(languages=["en", "ur"], post_formats=["single_image"])
     post = make_post(client)
     assert post["status"] == "awaiting_approval", post["error"]
+    assert post["format"] == "single_image"
     assert post["version"]["content"]["ur"]["title"] == "چھوٹے بچوں میں بخار"
-    assert [(a["language"], a["position"]) for a in post["assets"]] == [
-        (lang, n) for lang in ("en", "ur") for n in range(1, 6)
-    ]
+    assert [(a["language"], a["position"]) for a in post["assets"]] == [("en", 1), ("ur", 1)]
 
 
-def test_text_format_has_no_images(doctor, ai):
-    post = make_post(doctor(), format="text")
-    assert post["status"] == "awaiting_approval" and post["assets"] == []
+@pytest.mark.parametrize("bad_format", ["carousel", "text"])
+def test_only_single_image_format_is_allowed(doctor, ai, bad_format):
+    client = doctor()
+    topic = client.post("/api/v1/topics", json={"title": f"Topic for {bad_format}", "force": True}).json()
+    response = client.post("/api/v1/posts", json={"topic_id": topic["id"], "format": bad_format})
+    assert response.status_code == 422
 
 
 def test_too_few_verified_claims_stops_for_attention_then_retry(doctor, ai):
@@ -213,7 +220,7 @@ def test_monthly_post_quota(doctor, ai):
         assert response.status_code == 402 and "limit" in response.json()["detail"]
     finally:
         with owner_engine.begin() as connection:
-            connection.exec_driver_sql(set_limit % 15)
+            connection.exec_driver_sql(set_limit % 5)
 
 
 def test_scheduler_queues_due_calendar_topics_once(doctor, ai, monkeypatch):

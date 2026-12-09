@@ -2,60 +2,680 @@
 <html lang="{{ lang }}" dir="{{ 'rtl' if rtl else 'ltr' }}">
 <head>
 <meta charset="utf-8">
-{# ponytail: fonts load from Google Fonts at render time; bundle them in the worker image for production (Phase 6). #}
-<link rel="stylesheet" href="{{ fonts_url }}">
+{% if fonts_url %}<link rel="stylesheet" href="{{ fonts_url }}">{% endif %}
 <style>
+  {% if urdu_font_url %}
+  @font-face {
+    font-family: "Jameel Noori Nastaleeq";
+    src: url("{{ urdu_font_url }}") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: block;
+  }
+  {% endif %}
+  :root { --text-scale: 1; --sticky-scale: 1; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: {{ width }}px; height: {{ height }}px; }
+  html, body { width: {{ width }}px; height: {{ height }}px; overflow: hidden; }
   body {
-    font-family: "{{ body_font }}", sans-serif; color: #1e293b; background: #ffffff;
-    display: flex; flex-direction: column; overflow: hidden;
-    {% if rtl %}line-height: 2.1;{% else %}line-height: 1.35;{% endif %}
+    font-family: "{{ body_font }}", "Noto Naskh Arabic", "Noto Sans", "Segoe UI", system-ui, sans-serif;
+    color: #0f172a;
+    background:
+      radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.36) 0%, transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.22) 0%, transparent 40%),
+      radial-gradient(circle at 85% 88%, rgba(250, 204, 21, 0.24) 0%, transparent 42%),
+      radial-gradient(circle at 15% 88%, rgba(16, 185, 129, 0.20) 0%, transparent 42%),
+      linear-gradient(165deg, #dff3ff 0%, #f4fbff 48%, #e6f6ff 100%);
+    display: grid;
+    grid-template-rows: 230px 1fr auto;
+    padding: 20px 24px 12px;
+    gap: 12px;
+    position: relative;
+    {% if rtl %}line-height: 1.48; word-spacing: 2px; font-weight: 400;{% else %}line-height: 1.24;{% endif %}
   }
-  h1, h2 { font-family: "{{ heading_font }}", sans-serif; font-weight: 700; }
-  .bar { height: 18px; background: {{ brand.accent_color }}; }
-  .head {
-    background: {{ brand.primary_color }}; color: #fff; padding: 56px 64px;
-    display: flex; align-items: center; gap: 40px;
+
+  .bg-orb-1 {
+    position: absolute; top: -40px; inset-inline-end: -40px;
+    width: 240px; height: 240px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.8) 0%, transparent 70%);
+    pointer-events: none;
   }
-  .head h1 { font-size: {{ 62 if kind == 'cover' else 50 }}px; flex: 1; {% if not rtl %}line-height: 1.15;{% endif %} }
-  .head img { width: 300px; height: 300px; object-fit: cover; border-radius: 32px; background: #fff; }
-  .body { flex: 1; padding: 48px 64px; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
-  .body p { font-size: 36px; }
-  .body .lead { font-size: 40px; color: {{ brand.secondary_color }}; }
-  ul { list-style: none; display: flex; flex-direction: column; gap: 24px; }
-  li { font-size: {{ 34 if items|length > 4 else 38 }}px; display: flex; gap: 22px; align-items: flex-start; }
-  li::before {
-    content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%;
-    background: {{ brand.accent_color }}; margin-top: {{ 30 if rtl else 14 }}px;
+  .bg-orb-2 {
+    position: absolute; bottom: 80px; inset-inline-start: -50px;
+    width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.75) 0%, transparent 70%);
+    pointer-events: none;
   }
-  .warn li::before { background: #dc2626; border-radius: 4px; }
-  .foot {
-    padding: 28px 64px; border-top: 3px solid #e2e8f0; display: flex; align-items: center; gap: 24px;
-    font-size: 26px; color: #475569;
+
+  /* TOP HERO ROW (fixed 230px height — never pushes grid down) */
+  .hero {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    gap: 14px;
+    align-items: stretch;
+    height: 230px;
+    min-height: 0;
   }
-  .foot img { height: 84px; max-width: 220px; object-fit: contain; }
-  .foot strong { display: block; font-size: 30px; color: {{ brand.secondary_color }}; }
-  .foot .page { margin-inline-start: auto; font-size: 24px; color: #94a3b8; }
-  .disclaimer { padding: 0 64px 22px; font-size: 20px; color: #94a3b8; }
+
+  .doctor-card {
+    width: 248px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    position: relative;
+  }
+  .portrait-frame {
+    width: 206px;
+    height: 176px;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 4px solid #ffffff;
+    background: linear-gradient(145deg, #0ea5e9 0%, {{ brand.primary_color }} 55%, {{ brand.secondary_color }} 100%);
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .portrait-frame img.portrait {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 15%;
+  }
+  .portrait-frame img.clinic-emblem {
+    width: 86%;
+    height: 86%;
+    object-fit: contain;
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 8px;
+  }
+  .doctor-avatar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    gap: 6px;
+  }
+  .doctor-avatar svg { width: 92px; height: 92px; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.2)); }
+  .doctor-avatar span {
+    font-size: 14px;
+    font-weight: 700;
+    background: rgba(255,255,255,0.2);
+    padding: 2px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.35);
+  }
+  .nameplate {
+    margin-top: -18px;
+    width: 100%;
+    background: linear-gradient(90deg, #0f296b 0%, {{ brand.secondary_color }} 100%);
+    color: #ffffff;
+    border: 3px solid #ffffff;
+    border-radius: 14px;
+    padding: 7px 12px 8px;
+    text-align: center;
+    box-shadow: 0 8px 18px rgba(15, 41, 107, 0.25);
+    z-index: 3;
+  }
+  .nameplate strong {
+    display: block;
+    font-family: "{{ heading_font }}", "Noto Sans", sans-serif;
+    font-size: 18.5px;
+    font-weight: 800;
+    color: #fde047;
+    line-height: 1.18;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nameplate span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.22;
+    color: #e0f2fe;
+    margin-top: 2px;
+    overflow: hidden;
+  }
+
+  .hero-right {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+  }
+  .title-banner {
+    background: linear-gradient(135deg, #0b2a6f 0%, {{ brand.primary_color }} 72%, {{ brand.secondary_color }} 100%);
+    border: 4px solid #ffffff;
+    border-radius: 22px;
+    padding: 12px 22px;
+    box-shadow: 0 10px 24px rgba(11, 42, 111, 0.22);
+    text-align: center;
+    overflow: hidden;
+    flex: none;
+  }
+  .title-banner h1 {
+    font-family: "{{ heading_font }}", "Noto Naskh Arabic", "Noto Sans", sans-serif;
+    font-size: calc({{ 48 if rtl else 38 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 800 }};
+    color: #ffffff;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    line-height: {{ 1.38 if rtl else 1.12 }};
+    {% if not rtl %}letter-spacing: -0.02em;{% endif %}
+  }
+  .title-accent-line {
+    width: 96px;
+    height: 4px;
+    margin: 6px auto 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #fde047, {{ brand.accent_color }}, #fde047);
+  }
+
+  .intro-bubble {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.96);
+    border: 3px solid #38bdf8;
+    border-radius: 20px;
+    padding: 10px 22px;
+    box-shadow: 0 8px 20px rgba(14, 116, 144, 0.10);
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+  .intro-bubble::before {
+    content: "";
+    position: absolute;
+    top: 22px;
+    inset-inline-start: -12px;
+    width: 20px;
+    height: 20px;
+    background: #ffffff;
+    border-inline-start: 3px solid #38bdf8;
+    border-bottom: 3px solid #38bdf8;
+    transform: rotate({{ -45 if rtl else 45 }}deg);
+  }
+  .intro-bubble p {
+    font-size: calc({{ 32 if rtl else 22 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 700 }};
+    color: #0f296b;
+  }
+
+  /* MIDDLE INFOGRAPHIC GRID (strictly bounded 1fr row, zero overflow into bottom) */
+  .grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 404px 1fr;
+    gap: 14px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Fixed generous 288px illustration showcase — NEVER squished */
+  .art-card {
+    flex: none;
+    height: 288px;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 4px solid #ffffff;
+    background: linear-gradient(135deg, #bae6fd 0%, #e0e7ff 100%);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .art-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    display: block;
+  }
+  .art-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0ea5e9 0%, {{ brand.primary_color }} 55%, #6366f1 100%);
+  }
+
+  /* Sunny Yellow Pinned Sticky Note — Key Points */
+  .sticky-note {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: linear-gradient(170deg, #fef9c3 0%, #fef08a 60%, #fde047 100%);
+    border: 3px solid #facc15;
+    border-radius: 22px;
+    padding: 14px 16px 12px;
+    box-shadow: 0 10px 20px rgba(202, 138, 4, 0.16);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pin {
+    position: absolute;
+    top: 8px;
+    inset-inline-start: 14px;
+    width: 26px;
+    height: 26px;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,0.25));
+  }
+  .sticky-head {
+    font-family: "{{ heading_font }}", "Noto Naskh Arabic", "Noto Sans", sans-serif;
+    font-size: calc({{ 33 if rtl else 23 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 800 }};
+    color: #b91c1c;
+    text-align: center;
+    border-bottom: 2px solid rgba(185, 28, 28, 0.25);
+    padding-bottom: 4px;
+    flex: none;
+  }
+  .sticky-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: space-evenly;
+    flex: 1;
+    min-height: 0;
+  }
+  .sticky-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: calc({{ 27 if rtl else 19 }}px * var(--sticky-scale));
+    font-weight: {{ 400 if rtl else 700 }};
+    color: #1e293b;
+    background: rgba(255, 255, 255, 0.62);
+    border-radius: 12px;
+    padding: 6px 11px;
+    border: 1px solid rgba(202, 138, 4, 0.22);
+    flex: 1;
+  }
+  .star-dot {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 800;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Right Column: Two Equal Multi-Color Info Cards */
+  .right-col {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    gap: 12px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .info-card {
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 22px;
+    padding: 12px 16px 12px;
+    box-shadow: 0 10px 20px rgba(15, 23, 42, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card-green {
+    background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+    border: 3px solid #22c55e;
+  }
+  .card-alert {
+    background: linear-gradient(180deg, #ffffff 0%, #fff1f2 100%);
+    border: 3px solid #f43f5e;
+  }
+
+  .pill-head {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 8px;
+    padding: {{ "4px 20px" if rtl else "5px 17px" }};
+    border-radius: 999px;
+    color: #ffffff;
+    font-family: "{{ heading_font }}", "Noto Naskh Arabic", "Noto Sans", sans-serif;
+    font-size: calc({{ 31 if rtl else 21.5 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 800 }};
+    box-shadow: 0 4px 10px rgba(0,0,0,0.14);
+    flex: none;
+  }
+  .pill-green { background: linear-gradient(90deg, #15803d 0%, #16a34a 100%); }
+  .pill-alert { background: linear-gradient(90deg, #be123c 0%, #9333ea 100%); }
+
+  .card-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+  }
+  .card-list li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: calc({{ 34 if rtl else 21.5 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 700 }};
+    color: #1e293b;
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 13px;
+    padding: 8px 14px;
+    border: 1.5px solid rgba(15, 23, 42, 0.08);
+    flex: 1;
+  }
+  .check-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+  }
+  .check-green { background: linear-gradient(135deg, #22c55e, #15803d); }
+  .check-alert { background: linear-gradient(135deg, #f43f5e, #be123c); }
+
+  /* BOTTOM REMEMBER RIBBON + COMPACT SINGLE-LINE/2-LINE FOOTER */
+  .bottom-wrap {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .remember-banner {
+    background: linear-gradient(90deg, #0b2a6f 0%, #1d4ed8 50%, {{ brand.primary_color }} 100%);
+    border: 3px solid #fde047;
+    border-radius: 20px;
+    padding: 11px 20px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    box-shadow: 0 8px 18px rgba(11, 42, 111, 0.22);
+    max-height: 76px;
+    overflow: hidden;
+  }
+  .remember-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #fde047;
+    color: #0b2a6f;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.2);
+  }
+  .remember-text {
+    flex: 1;
+    font-size: calc({{ 30 if rtl else 21.5 }}px * var(--text-scale));
+    font-weight: {{ 400 if rtl else 800 }};
+    color: #ffffff;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .remember-text strong {
+    color: #fde047;
+    font-weight: {{ 400 if rtl else 800 }};
+    margin-inline-end: 6px;
+  }
+
+  .meta-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 1.26;
+    color: #475569;
+  }
+  .meta-clinic {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #0f296b;
+    max-width: 30%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: none;
+  }
+  .meta-clinic img {
+    height: 24px;
+    max-width: 78px;
+    object-fit: contain;
+    flex: none;
+  }
+  .meta-disclaimer {
+    flex: 1;
+    text-align: end;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Subtle Free-Trial Watermark (removed automatically on paid plans) */
+  .trial-watermark-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .trial-watermark-diag {
+    transform: rotate(-28deg);
+    font-family: "Plus Jakarta Sans", "Noto Sans", sans-serif;
+    font-size: 62px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: rgba(11, 45, 57, 0.085);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .trial-watermark-pill {
+    position: fixed;
+    top: 14px;
+    {{ "left: 18px;" if rtl else "right: 18px;" }}
+    z-index: 41;
+    pointer-events: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(11, 45, 57, 0.78);
+    color: #ffffff;
+    font-family: "Plus Jakarta Sans", "Noto Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+  }
 </style>
 </head>
 <body>
-  <div class="bar"></div>
-  <div class="head">
-    <h1>{{ heading }}</h1>
-    {% if illustration and kind in ('cover', 'single') %}<img src="{{ illustration }}" alt="">{% endif %}
+  <div class="bg-orb-1"></div>
+  <div class="bg-orb-2"></div>
+
+  <!-- TOP HERO -->
+  <div class="hero">
+    <div class="doctor-card">
+      <div class="portrait-frame">
+        {% if photo %}
+          <img class="portrait" src="{{ photo }}" alt="{{ doctor_name }}">
+        {% elif logo %}
+          <img class="clinic-emblem" src="{{ logo }}" alt="{{ doctor_name }}">
+        {% else %}
+          <div class="doctor-avatar">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="21" r="10" fill="rgba(255,255,255,0.22)"/>
+              <path d="M14 54c0-10 8-17 18-17s18 7 18 17" fill="rgba(255,255,255,0.18)"/>
+              <path d="M24 38v7a8 8 0 0016 0v-7"/>
+              <circle cx="44" cy="43" r="3" fill="#fde047" stroke="#fde047"/>
+            </svg>
+            <span>{{ labels.badge }}</span>
+          </div>
+        {% endif %}
+      </div>
+      <div class="nameplate" dir="auto">
+        <strong>{{ doctor_name }}</strong>
+        {% if credentials %}<span>{{ credentials }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <div class="title-banner">
+        <h1>{{ heading }}</h1>
+        <div class="title-accent-line"></div>
+      </div>
+      <div class="intro-bubble">
+        <p>{{ intro }}</p>
+      </div>
+    </div>
   </div>
-  <div class="body {{ 'warn' if kind == 'warning' else '' }}">
-    {% if lead %}<p class="lead">{{ lead }}</p>{% endif %}
-    {% if items %}<ul>{% for item in items %}<li><span>{{ item }}</span></li>{% endfor %}</ul>{% endif %}
+
+  <!-- MIDDLE INFOGRAPHIC GRID -->
+  <div class="grid">
+    <div class="left-col">
+      <div class="art-card">
+        {% if illustration %}
+          <img src="{{ illustration }}" alt="">
+        {% else %}
+          <div class="art-fallback">
+            <svg width="130" height="130" viewBox="0 0 64 64" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M32 54s-19-11.2-19-25.5A11.5 11.5 0 0132 20a11.5 11.5 0 0119 8.5C51 42.8 32 54 32 54z" fill="rgba(255,255,255,0.2)"/>
+              <path d="M22 32h6l3-7 4 14 3-7h6" stroke="#fde047" stroke-width="3.2"/>
+            </svg>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="sticky-note">
+        <svg class="pin" viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="11" r="8" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+          <circle cx="13.5" cy="8.5" r="2.5" fill="#fca5a5"/>
+          <path d="M16 19l-2 11 4-8" fill="#64748b"/>
+        </svg>
+        <div class="sticky-head">{{ labels.takeaways }}</div>
+        <ul class="sticky-list">
+          {% for item in takeaways %}
+            <li>
+              <span class="star-dot" dir="ltr">{{ loop.index }}</span>
+              <span>{{ item }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="info-card card-green">
+        <div class="pill-head pill-green">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 13l4 4L19 7"/>
+          </svg>
+          <span>{{ labels.guidance }}</span>
+        </div>
+        <ul class="card-list">
+          {% for item in guidance %}
+            <li>
+              <span class="check-icon check-green">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 13l4 4L19 7"/>
+                </svg>
+              </span>
+              <span>{{ item }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="info-card card-alert">
+        <div class="pill-head pill-alert">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 9v4M12 17h.01M10.3 3.9L2.5 17.5a2 2 0 001.7 3h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>
+          </svg>
+          <span>{{ labels.warning }}</span>
+        </div>
+        <ul class="card-list">
+          {% for item in warnings %}
+            <li>
+              <span class="check-icon check-alert">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 8v5M12 16h.01"/>
+                </svg>
+              </span>
+              <span>{{ item }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
   </div>
-  <div class="foot">
-    {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
-    <div dir="auto"><strong>{{ doctor_name }}</strong>{{ clinic or '' }}</div>
-    {% if pages > 1 %}<span class="page" dir="ltr">{{ page }} / {{ pages }}</span>{% endif %}
+
+  <!-- BOTTOM REMEMBER BANNER + COMPACT FOOTER -->
+  <div class="bottom-wrap">
+    <div class="remember-banner">
+      <div class="remember-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 13l4 4L19 7"/>
+        </svg>
+      </div>
+      <div class="remember-text">
+        <strong>{{ labels.remember }}</strong>{{ cta }}
+      </div>
+    </div>
+    <div class="meta-foot">
+      <div class="meta-clinic" dir="auto">
+        {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
+        <span>{{ clinic or doctor_name }}</span>
+      </div>
+      {% if disclaimer %}<span class="meta-disclaimer" dir="auto">{{ disclaimer }}</span>{% endif %}
+    </div>
   </div>
-  {# dir=auto: the doctor's disclaimer may be in a different language from the slide #}
-  {% if disclaimer %}<p class="disclaimer" dir="auto">{{ disclaimer }}</p>{% endif %}
+  {% if trial_watermark %}
+  <div class="trial-watermark-overlay" aria-hidden="true">
+    <div class="trial-watermark-diag">PROLUME TRIAL PREVIEW</div>
+  </div>
+  <div class="trial-watermark-pill" dir="ltr">Prolume Trial · Upgrade to remove watermark</div>
+  {% endif %}
 </body>
 </html>

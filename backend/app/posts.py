@@ -1,20 +1,22 @@
 """Posts: start generation from a topic, follow progress, review, approve, reject, request changes."""
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import pipeline, safety, storage
+from app import billing, pipeline, safety, storage
 from app.auth import Principal, tenant_user
 from app.db import audit, session_scope
 from app.models import (
-    ApprovalFeedback, ApprovalRequest, ContentPost, ContentTopic, ContentVersion, GeneratedAsset, PublishingJob,
-    ResearchClaim, ResearchSession, SafetyFlag,
+    ApprovalFeedback, ApprovalRequest, ContentPost, ContentTopic, ContentVersion, GeneratedAsset, Notification,
+    PublishingJob, ResearchClaim, ResearchSession, SafetyFlag, ShareLog, Subscription, SubscriptionPlan,
 )  # fmt: skip
 from app.onboarding import get_doctor
 
@@ -28,7 +30,7 @@ DEFAULT_REVISIONS_PER_POST = 5  # overridden by plan limits["revisions_per_post"
 
 class PostIn(BaseModel):
     topic_id: uuid.UUID
-    format: Literal["single_image", "carousel", "text"] | None = None  # default: the doctor's preference
+    format: Literal["single_image"] = "single_image"
 
 
 class FeedbackIn(BaseModel):
@@ -73,10 +75,42 @@ def _summary(post: ContentPost) -> dict:
         "format": post.format,
         "languages": post.languages,
         "status": post.status,
+        "progress_stage": post.progress_stage,
+        "progress_message": post.progress_message,
+        "generation_ms": post.generation_ms,
         "error": post.error,
         "scheduled_for": post.scheduled_for,
         "created_at": post.created_at,
     }
+
+
+def _revisions_used(s: Session, post_id: uuid.UUID) -> int:
+    """Count completed or in-flight revisions; failed revisions never consume a credit."""
+    return int(
+        s.scalar(
+            select(func.count())
+            .select_from(ApprovalFeedback)
+            .where(
+                ApprovalFeedback.post_id == post_id,
+                ApprovalFeedback.kind == "changes",
+                or_(ApprovalFeedback.resulting_version_id.is_not(None), ApprovalFeedback.response.is_(None)),
+            )
+        )
+        or 0
+    )
+
+
+def _revision_limit(s: Session, tenant_id: uuid.UUID) -> tuple[int, bool]:
+    row = s.execute(
+        select(Subscription.status, SubscriptionPlan)
+        .join(SubscriptionPlan, SubscriptionPlan.id == Subscription.plan_id)
+        .where(Subscription.tenant_id == tenant_id)
+    ).first()
+    if not row:
+        return DEFAULT_REVISIONS_PER_POST, False
+    status, plan = row
+    is_trial = billing.is_trial_subscription(plan.code, status)
+    return billing.revision_limit_for(plan, is_trial), is_trial
 
 
 def _post(s: Session, post_id: uuid.UUID, *, lock: bool = False) -> ContentPost:
@@ -115,10 +149,17 @@ def create(body: PostIn, principal: Principal = Depends(tenant_user)) -> dict:
 @router.post("/{post_id}/retry", status_code=202)
 def retry(post_id: uuid.UUID, principal: Principal = Depends(tenant_user)) -> dict:
     with session_scope(principal.tenant_id) as s:
-        post = _post(s, post_id)
+        post = _post(s, post_id, lock=True)
         if post.status not in ("failed", "needs_attention"):
             raise HTTPException(409, f"Post is {post.status}; nothing to retry")
-        pipeline.plan_limits(s, principal.tenant_id)
+        if post.status == "failed":
+            # Failed posts do not consume quota; ensure a slot is available before retrying.
+            pipeline.enforce_post_quota(s, principal.tenant_id)
+        else:
+            pipeline.plan_limits(s, principal.tenant_id)
+        post.progress_stage = "queued"
+        post.progress_message = "Retrying generation from trusted medical sources…"
+        post.error = None
         result = _summary(post)
     _start(post_id, principal.tenant_id)
     return result
@@ -159,19 +200,23 @@ def request_changes(post_id: uuid.UUID, body: FeedbackIn, principal: Principal =
     """
     with session_scope(principal.tenant_id) as s:
         post, approval = _reviewable(s, post_id)
-        limits = pipeline.plan_limits(s, principal.tenant_id)
-        used = s.scalar(
-            select(func.count())
-            .select_from(ApprovalFeedback)
-            .where(ApprovalFeedback.post_id == post.id, ApprovalFeedback.kind == "changes")
-        )
-        if used >= limits.get("revisions_per_post", DEFAULT_REVISIONS_PER_POST):
+        pipeline.plan_limits(s, principal.tenant_id)
+        limit, is_trial = _revision_limit(s, principal.tenant_id)
+        used = _revisions_used(s, post.id)
+        if used >= limit:
+            if is_trial:
+                raise HTTPException(
+                    429,
+                    f"Trial revision limit reached ({limit} revisions per post). Edit the caption yourself or upgrade your plan.",
+                )
             raise HTTPException(429, "Revision limit for this post reached. Edit the caption yourself or reject the post.")
         _decide(approval, "changes_requested", principal)
         note = ApprovalFeedback(tenant_id=principal.tenant_id, post_id=post.id, approval_id=approval.id,
                                 user_id=principal.user_id, kind="changes", text=body.text.strip())  # fmt: skip
         s.add(note)
         post.status, post.error = "changes_requested", None
+        post.progress_stage = "revising"
+        post.progress_message = "Queued your revision request…"
         s.flush()
         result, note_id = _summary(post), note.id
     try:
@@ -216,21 +261,51 @@ def edit_caption(post_id: uuid.UUID, body: CaptionIn, principal: Principal = Dep
         return _summary(post)
 
 
+@router.post("/{post_id}/duplicate", status_code=201)
+def duplicate_as_topic(post_id: uuid.UUID, principal: Principal = Depends(tenant_user)) -> dict:
+    """Create a fresh accepted topic from an existing post so the doctor can reuse or adapt it."""
+    with session_scope(principal.tenant_id) as s:
+        doctor = get_doctor(s, principal)
+        post = _post(s, post_id)
+        topic = ContentTopic(
+            tenant_id=principal.tenant_id,
+            doctor_id=doctor.id,
+            title=post.title[:200],
+            notes=f"Reused from post created on {post.created_at.date().isoformat()}",
+            source="manual",
+            status="accepted",
+        )
+        s.add(topic)
+        s.flush()
+        audit(s, "post.duplicated_as_topic", tenant_id=principal.tenant_id, user_id=principal.user_id,
+              detail={"post_id": str(post.id), "topic_id": str(topic.id)})  # fmt: skip
+        return {
+            "id": topic.id,
+            "title": topic.title,
+            "notes": topic.notes,
+            "source": topic.source,
+            "status": topic.status,
+            "scheduled_for": topic.scheduled_for,
+            "created_at": topic.created_at,
+        }
+
+
 @router.get("")
 def list_posts(
+    q: str | None = Query(default=None, max_length=120),
+    status: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     principal: Principal = Depends(tenant_user),
 ) -> list[dict]:
     with session_scope(principal.tenant_id) as s:
         doctor = get_doctor(s, principal)
-        posts = s.scalars(
-            select(ContentPost)
-            .where(ContentPost.doctor_id == doctor.id)
-            .order_by(ContentPost.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-        )
+        query = select(ContentPost).where(ContentPost.doctor_id == doctor.id)
+        if q:
+            query = query.where(ContentPost.title.icontains(q.strip(), autoescape=True))
+        if status:
+            query = query.where(ContentPost.status == status)
+        posts = s.scalars(query.order_by(ContentPost.created_at.desc()).limit(limit).offset(offset))
         return [_summary(p) for p in posts]
 
 
@@ -243,7 +318,46 @@ def get_post(
     """Everything the doctor needs to review: draft, images, safety flags, research, sources and history."""
     with session_scope(principal.tenant_id) as s:
         post = _post(s, post_id)
-        result = {**_summary(post), "version": None, "assets": [], "flags": [], "research": None, "history": []}
+        # Auto-mark any unread notifications for this post as read when the doctor opens it.
+        s.execute(
+            update(Notification)
+            .where(
+                Notification.user_id == principal.user_id,
+                Notification.post_id == post.id,
+                Notification.read_at.is_(None),
+            )
+            .values(read_at=datetime.now(timezone.utc))
+        )
+        rev_limit, is_trial = _revision_limit(s, principal.tenant_id)
+        rev_used = _revisions_used(s, post.id)
+        shares = s.scalars(
+            select(ShareLog).where(ShareLog.post_id == post.id).order_by(ShareLog.created_at.desc()).limit(30)
+        ).all()
+        result = {
+            **_summary(post),
+            "revisions_used": rev_used,
+            "revisions_limit": rev_limit,
+            "revisions_remaining": max(0, rev_limit - rev_used),
+            "is_trial": is_trial,
+            "version": None,
+            "assets": [],
+            "flags": [],
+            "research": None,
+            "history": [],
+            "share_logs": [
+                {
+                    "id": sh.id,
+                    "channel": sh.channel,
+                    "language": sh.language,
+                    "recipient": sh.recipient,
+                    "status": sh.status,
+                    "external_id": sh.external_id,
+                    "error": sh.error,
+                    "created_at": sh.created_at,
+                }
+                for sh in shares
+            ],
+        }
         jobs = s.scalars(select(PublishingJob).where(PublishingJob.post_id == post.id).order_by(PublishingJob.created_at))
         result["publishing"] = [
             {"id": j.id, "platform": j.platform, "account": j.account_name, "language": j.language, "status": j.status,
@@ -320,3 +434,60 @@ def get_post(
                 key=lambda f: order[f["severity"]],
             )
         return result
+
+
+@router.get("/{post_id}/download")
+def download_poster(
+    post_id: uuid.UUID,
+    language: str = Query(default="en", max_length=10),
+    version: int | None = Query(default=None, ge=1),
+    principal: Principal = Depends(tenant_user),
+) -> Response:
+    """Same-origin authenticated JPEG download with Content-Disposition: attachment (avoids S3 cross-origin limits)."""
+    with session_scope(principal.tenant_id) as s:
+        post = _post(s, post_id)
+        target_version_id = post.current_version_id
+        if version is not None:
+            v = s.scalar(
+                select(ContentVersion.id).where(ContentVersion.post_id == post.id, ContentVersion.version_no == version)
+            )
+            if v is None:
+                raise HTTPException(404, "Version not found")
+            target_version_id = v
+        if target_version_id is None:
+            raise HTTPException(404, "No rendered poster available yet")
+        asset = s.scalar(
+            select(GeneratedAsset)
+            .where(
+                GeneratedAsset.version_id == target_version_id,
+                GeneratedAsset.kind == "slide",
+                GeneratedAsset.language == language,
+            )
+            .order_by(GeneratedAsset.position)
+            .limit(1)
+        )
+        if asset is None:
+            asset = s.scalar(
+                select(GeneratedAsset)
+                .where(GeneratedAsset.version_id == target_version_id, GeneratedAsset.kind == "slide")
+                .order_by(GeneratedAsset.language, GeneratedAsset.position)
+                .limit(1)
+            )
+        if asset is None:
+            raise HTTPException(404, "Poster image not found")
+        key = asset.storage_key
+        lang_tag = asset.language or language
+        slug = re.sub(r"[^a-z0-9]+", "-", post.title.lower()).strip("-")[:60] or "poster"
+
+    try:
+        data = storage.get(key)
+    except Exception as exc:
+        raise HTTPException(404, "Poster file is no longer in storage") from exc
+    return Response(
+        content=data,
+        media_type="image/jpeg",
+        headers={
+            "Content-Disposition": f'attachment; filename="{slug}-{lang_tag}.jpg"',
+            "Cache-Control": "private, max-age=300",
+        },
+    )

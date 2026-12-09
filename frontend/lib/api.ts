@@ -37,12 +37,40 @@ export async function api<T = unknown>(path: string, { json, form, ...init }: Op
   return data as T;
 }
 
+export type QuotaSnapshot = {
+  plan: string;
+  plan_name: string;
+  status: string;
+  is_trial: boolean;
+  cycle: string | null;
+  period_start: string;
+  period_end: string;
+  posts_used: number;
+  posts_limit: number;
+  posts_remaining: number;
+  limit_reached: boolean;
+  quota_scope: "trial_lifetime" | "monthly";
+  revisions_per_post: number;
+};
+
 export type Me = {
   id: string;
-  email: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  phone_verified?: boolean;
+  trial_phone_required?: boolean;
   role: "owner" | "doctor" | "staff" | "platform_admin";
+  admin_role: "super_admin" | "admin" | "support_ops" | null;
   tenant_id: string | null;
-  subscription: { plan: string; status: string; period_end: string } | null;
+  subscription: QuotaSnapshot | null;
+};
+
+export type AuthProviders = {
+  email: boolean;
+  phone: boolean;
+  google: boolean;
+  sms_preview: boolean;
 };
 
 export type Profile = {
@@ -81,6 +109,7 @@ export type Branding = {
   heading_font: string;
   body_font: string;
   logo_url: string | null;
+  photo_url: string | null;
 };
 
 export type KnowledgeDocument = {
@@ -95,12 +124,63 @@ export type KnowledgeDocument = {
 export type PostSummary = {
   id: string;
   title: string;
-  format: "single_image" | "carousel" | "text";
+  format: "single_image";
   languages: string[];
   status: string;
+  progress_stage: string | null;
+  progress_message: string | null;
+  generation_ms: number | null;
   error: string | null;
   scheduled_for: string | null;
   created_at: string;
+};
+
+export type ShareLogEntry = {
+  id: string;
+  channel: string;
+  language: string;
+  recipient: string | null;
+  status: string;
+  external_id: string | null;
+  error: string | null;
+  created_at: string;
+};
+
+export type WhatsAppConfig = {
+  configured: boolean;
+  provider: "waha" | "cloud_api" | "none";
+  source: "clinic" | "platform" | "none";
+  phone_number_id: string | null;
+  business_account_id: string | null;
+  display_phone: string | null;
+  verified_name: string | null;
+  waha_base_url: string | null;
+  waha_session: string;
+  waha_api_key_configured: boolean;
+  api_version: string;
+  capabilities: {
+    direct_cloud_api: boolean;
+    waha_contacts: boolean;
+    waha_groups: boolean;
+    waha_status: boolean;
+    groups_communities_status: string;
+  };
+};
+
+export type WahaStatus = {
+  reachable: boolean;
+  status: string;
+  session: string;
+  me: { id?: string; pushName?: string } | null;
+  noweb_store_enabled?: boolean;
+  error?: string;
+};
+
+export type WahaGroup = {
+  id: string;
+  name: string;
+  kind?: "group" | "community" | "channel";
+  participants_count: number | null;
 };
 
 export type PostContent = {
@@ -117,6 +197,11 @@ export type PostContent = {
 };
 
 export type PostDetail = PostSummary & {
+  revisions_used: number;
+  revisions_limit: number;
+  revisions_remaining: number;
+  is_trial: boolean;
+  share_logs: ShareLogEntry[];
   version: {
     id: string;
     number: number;

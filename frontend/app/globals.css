@@ -1,5 +1,82 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Jameel Noori Nastaleeq";
+  src: url("/fonts/jameel-noori-nastaleeq.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Core Brand: Clinical Teal + Soft Mint + Warm Editorial Coral */
+  --brand-primary: #0d6e7a;
+  --brand-primary-hover: #0a5862;
+  --brand-primary-soft: #eaf5f7;
+  --brand-primary-border: #bfe0e5;
+
+  --brand-secondary: #3d9a8b;
+  --brand-secondary-soft: #eef8f5;
+  --brand-secondary-border: #c5e4dc;
+
+  --brand-accent: #d96b43;
+  --brand-accent-soft: #fdf2ee;
+  --brand-accent-border: #f3cfc2;
+
+  --brand-ink-deep: #0b2d39;
+
+  /* Neutrals & Surfaces */
+  --bg-canvas: #f8fafb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f7;
+  --bg-sidebar: #f3f7f8;
+  --border-subtle: #e2e9ec;
+  --border-strong: #cdd8dd;
+
+  /* Typography */
+  --text-primary: #0f242d;
+  --text-secondary: #435963;
+  --text-muted: #6c808a;
+
+  /* Semantic Status */
+  --status-success: #147a58;
+  --status-success-soft: #ecf8f3;
+  --status-success-border: #bfe5d6;
+
+  --status-warning: #a8610a;
+  --status-warning-soft: #fef7eb;
+  --status-warning-border: #f0d7a8;
+
+  --status-error: #bd3338;
+  --status-error-soft: #fef2f2;
+  --status-error-border: #f3c6c8;
+
+  --status-info: #1b6594;
+  --status-info-soft: #eef6fb;
+  --status-info-border: #c2deee;
+}
+
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.font-urdu {
+  font-family: "Jameel Noori Nastaleeq", "Noto Naskh Arabic", serif;
+  line-height: 2;
+  word-spacing: 2px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
 }

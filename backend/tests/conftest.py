@@ -16,13 +16,18 @@ os.environ["COOKIE_SECURE"] = "false"
 os.environ["PLATFORM_ADMIN_EMAILS"] = "admin@platform-ops.com"
 os.environ["SMTP_HOST"] = ""
 os.environ["OPENAI_API_KEY"] = ""  # tests never call the real provider
+os.environ["WAHA_BASE_URL"] = ""
+os.environ["WHATSAPP_PROVIDER"] = "auto"
 os.environ["META_APP_ID"] = "test-app"  # tests never call Meta either
 os.environ["META_APP_SECRET"] = "test-secret"
 os.environ["TOKEN_ENCRYPTION_KEY"] = "kq5vV1c0m0m3mYb0yU3v2r8w1n6t4s7p9x0z2a4c6e8="
 os.environ["APP_URL"] = "http://localhost:3000"
 os.environ["AUTH_REQUESTS_PER_IP_PER_HOUR"] = "100000"  # every test signs in from the same address
+os.environ["MAX_TRIALS_PER_IP_30D"] = "100000"  # multi-doctor test suites share testclient IP
+os.environ["REQUIRE_PHONE_FOR_TRIAL"] = "false"  # explicitly enabled in anti-abuse tests
 os.environ["BANK_DETAILS"] = "Test Bank, Account 0001"
 os.environ["S3_ENDPOINT_URL"] = os.environ.get("TEST_S3_ENDPOINT_URL", "http://localhost:9000")
+os.environ["S3_PUBLIC_ENDPOINT_URL"] = ""
 os.environ["S3_ACCESS_KEY"] = os.environ.get("TEST_S3_ACCESS_KEY", "dev")
 os.environ["S3_SECRET_KEY"] = os.environ.get("TEST_S3_SECRET_KEY", "dev")
 os.environ["S3_BUCKET"] = "doccontent-test"
@@ -52,7 +57,7 @@ def migrated():
 def clean(migrated):
     with owner_engine.begin() as connection:
         connection.exec_driver_sql(
-            "TRUNCATE tenants, users, sessions, login_codes, doctor_profiles, subscriptions, audit_logs CASCADE"
+            "TRUNCATE tenants, users, sessions, login_codes, doctor_profiles, subscriptions, audit_logs, research_cache CASCADE"
         )
 
 

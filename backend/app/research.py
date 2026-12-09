@@ -9,30 +9,33 @@ import hashlib
 import html
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse
 
 import httpx
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.llm import Usage, complete_json
+from app.models import ResearchCache
 
-SYSTEM_PROMPT = """You research patient-education topics for a doctor, using only the allowed medical sources.
+SYSTEM_PROMPT = """You research patient-education topics for a doctor using ONLY the allowed trusted medical sources.
 
-Search, open the relevant pages, and extract 8 to 12 factual claims that would be useful for the stated audience.
+Perform 2 to 3 targeted web searches on the most authoritative pages (WHO, NHS, CDC, AAP, NICE) and extract 5 to 7 high-impact factual claims useful for the stated audience.
 For each claim give:
-- the exact URL of the page it comes from,
-- the page title,
-- a quote copied character-for-character from that page (one or two sentences) that supports the claim.
+- exact page URL,
+- page title,
+- verbatim quote copied character-for-character from that page (1-2 sentences) supporting the claim.
 
 Rules:
-- Never write a quote from memory. If you cannot copy it from the page, leave the claim out.
-- Prefer current guidance from WHO, national health services and professional bodies over single studies.
-- Cover: what it is, what people can do at home, and the warning signs that need medical care.
-- Do not include specific medication doses.
-- In `conflicts`, list any points where the sources disagree with each other or where guidance looks outdated.
-- `summary` is three or four plain sentences for the doctor on what the sources say."""
+- Never write a quote from memory. Leave out any claim you cannot copy verbatim from the page.
+- Prefer 1–2 comprehensive NHS/WHO/CDC pages rather than opening many repetitive pages.
+- Cover: what it is, safe home care, and warning signs needing medical care.
+- No specific medication doses.
+- `conflicts`: points where sources disagree or guidance looks outdated (empty list if none).
+- `summary`: 2-3 crisp plain sentences for the doctor."""
 
 MIN_QUOTE_CHARS = 20
 MAX_PAGE_BYTES = 3_000_000
@@ -69,14 +72,116 @@ def strip_citations(text: str) -> str:
     return re.sub(r"\[([^\]]*)\]\(https?://[^)]*\)", r"\1", text).strip()
 
 
-def research(topic: str, specialty: str, audience: str) -> tuple[ResearchOut, Usage]:
+def research(topic: str, specialty: str, audience: str, *, model: str | None = None) -> tuple[ResearchOut, Usage]:
     user = f"Topic: {topic}\nSpecialty: {specialty}\nAudience: {audience}\nCountry: {settings.default_market}"
-    found, usage = complete_json(system=SYSTEM_PROMPT, user=user, schema=ResearchOut, web_domains=settings.domains)
+    found, usage = complete_json(
+        system=SYSTEM_PROMPT,
+        user=user,
+        schema=ResearchOut,
+        web_domains=settings.domains,
+        model=model or settings.openai_fast_model,
+    )
     found.summary = strip_citations(found.summary)
     found.conflicts = [strip_citations(c) for c in found.conflicts]
     for claim in found.claims:
         claim.claim = strip_citations(claim.claim)
     return found, usage
+
+
+def cache_key(topic: str, specialty: str, market: str | None = None) -> str:
+    """Deterministic key for public medical research cache (contains zero user/patient data)."""
+    normalized = "|".join(
+        [
+            normalise(topic),
+            normalise(specialty or "general"),
+            normalise(market or settings.default_market),
+        ]
+    )
+    return hashlib.sha256(normalized.encode()).hexdigest()
+
+
+def lookup_cache(s: Session, topic: str, specialty: str, market: str | None = None) -> tuple[ResearchOut, list[CheckedClaim], str] | None:
+    """Return cached verified public medical claims if fresh, else None."""
+    if settings.research_cache_ttl_days <= 0:
+        return None
+    key = cache_key(topic, specialty, market)
+    row = s.scalar(
+        select(ResearchCache).where(
+            ResearchCache.cache_key == key,
+            ResearchCache.expires_at > datetime.now(timezone.utc),
+        )
+    )
+    if row is None or not row.claims:
+        return None
+    row.hit_count = (row.hit_count or 0) + 1
+    checked = [
+        CheckedClaim(
+            claim=c["claim"],
+            quote=c["quote"],
+            source_url=c["source_url"],
+            source_title=c["source_title"],
+            verified=True,
+            page_hash=c.get("page_hash"),
+            fetched_at=datetime.fromisoformat(c["fetched_at"]) if c.get("fetched_at") else row.created_at,
+        )
+        for c in row.claims
+    ]
+    found = ResearchOut(
+        summary=row.summary,
+        claims=[ClaimOut(claim=c.claim, source_url=c.source_url, source_title=c.source_title, quote=c.quote) for c in checked],
+        conflicts=list(row.conflicts or []),
+    )
+    return found, checked, row.model
+
+
+def save_cache(
+    s: Session,
+    topic: str,
+    specialty: str,
+    found: ResearchOut,
+    verified_claims: list[CheckedClaim],
+    model: str,
+    market: str | None = None,
+) -> None:
+    """Store verified public medical facts for reuse across doctors on the same topic."""
+    if settings.research_cache_ttl_days <= 0 or len(verified_claims) < settings.min_verified_claims:
+        return
+    key = cache_key(topic, specialty, market)
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(days=settings.research_cache_ttl_days)
+    payload = [
+        {
+            "claim": c.claim,
+            "quote": c.quote,
+            "source_url": c.source_url,
+            "source_title": c.source_title,
+            "page_hash": c.page_hash,
+            "fetched_at": c.fetched_at.isoformat() if c.fetched_at else now.isoformat(),
+        }
+        for c in verified_claims
+        if c.verified
+    ]
+    row = s.scalar(select(ResearchCache).where(ResearchCache.cache_key == key))
+    if row is None:
+        s.add(
+            ResearchCache(
+                cache_key=key,
+                topic=normalise(topic)[:300],
+                specialty=normalise(specialty or "general")[:120],
+                market=normalise(market or settings.default_market)[:80],
+                summary=found.summary,
+                conflicts=list(found.conflicts),
+                claims=payload,
+                model=model,
+                expires_at=expires,
+            )
+        )
+    else:
+        row.summary = found.summary
+        row.conflicts = list(found.conflicts)
+        row.claims = payload
+        row.model = model
+        row.expires_at = expires
 
 
 def is_trusted(url: str) -> bool:

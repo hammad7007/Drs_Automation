@@ -1,6 +1,16 @@
 # Public entry point. Caddy obtains and renews the TLS certificate for DOMAIN automatically.
 {$DOMAIN} {
-	encode gzip
+	encode gzip zstd
+
+	# Production security headers
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
 
 	# Uploads are capped at 10 MB by the API; refuse anything much larger before it is read.
 	request_body {
@@ -9,6 +19,9 @@
 
 	# The API is reached directly so it sees the visitor's real address (used for sign-in limits).
 	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle /health* {
 		reverse_proxy api:8000
 	}
 	handle {

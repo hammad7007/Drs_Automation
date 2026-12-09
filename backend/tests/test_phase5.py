@@ -255,22 +255,8 @@ def test_expired_token_asks_for_reconnect_and_does_not_retry(doctor, ai, meta): 
     assert jobs(client, post)[0]["status"] == "published"
 
 
-def test_facebook_carousel_and_text_posts(doctor, ai, meta):  # noqa: F811
-    client = doctor(post_formats=["carousel"])
-    accounts = connect(client)
-    publish(client, approved_post(client), [accounts["facebook"]])
-    assert [c["data"].get("published") for c in meta.sent("POST", "/page1/photos")] == ["false"] * 5
-    feed = meta.sent("POST", "/page1/feed")[0]["data"]
-    assert len([k for k in feed if k.startswith("attached_media")]) == 5 and "Fever worries" in feed["message"]
-
-    text = approved_post(client, title="Healthy lunchbox ideas", format="text")
-    publish(client, text, [accounts["facebook"]])
-    assert len(meta.sent("POST", "/page1/feed")) == 2 and jobs(client, text)[0]["status"] == "published"
-    assert publish(client, text, [accounts["instagram"]]).status_code == 422  # Instagram needs an image
-
-
-def test_instagram_needs_public_images(doctor, ai, meta, monkeypatch):  # noqa: F811
-    client = doctor(post_formats=["carousel"])
+def test_instagram_needs_public_images_and_publishes_single_image(doctor, ai, meta, monkeypatch):  # noqa: F811
+    client = doctor(post_formats=["single_image"])
     accounts = connect(client)
     post = approved_post(client)
     publish(client, post, [accounts["instagram"]])
@@ -282,10 +268,33 @@ def test_instagram_needs_public_images(doctor, ai, meta, monkeypatch):  # noqa: 
     assert client.post(f"/api/v1/publishing/{job['id']}/retry").status_code == 202
     assert jobs(client, post)[0]["url"] == "https://instagram.com/p/1"
     media = meta.sent("POST", "/ig1/media")
-    assert len(media) == 6  # five children and the carousel container
-    assert all(c["data"]["image_url"].startswith("http") for c in media[:5])
-    assert media[5]["data"]["media_type"] == "CAROUSEL" and len(media[5]["data"]["children"].split(",")) == 5
+    assert len(media) == 1  # single-image container
+    assert media[0]["data"]["image_url"].startswith("http")
+    assert "Fever worries every parent" in media[0]["data"]["caption"]
     assert len(meta.sent("POST", "/ig1/media_publish")) == 1
+
+
+def test_facebook_data_deletion_callback_verifies_signature():
+    import base64
+    import hashlib
+    import hmac
+    import json
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    payload = base64.urlsafe_b64encode(json.dumps({"user_id": "fb-user-123"}).encode()).decode().rstrip("=")
+    sig = hmac.new(settings.meta_app_secret.encode(), payload.encode(), hashlib.sha256).digest()
+    encoded_sig = base64.urlsafe_b64encode(sig).decode().rstrip("=")
+    client = TestClient(app)
+
+    good = client.post("/api/v1/social/facebook/data-deletion", data={"signed_request": f"{encoded_sig}.{payload}"})
+    assert good.status_code == 200
+    body = good.json()
+    assert body["confirmation_code"].startswith("DEL-")
+    assert body["confirmation_code"] in body["url"]
+
+    bad = client.post("/api/v1/social/facebook/data-deletion", data={"signed_request": f"bad.{payload}"})
+    assert bad.status_code in (400, 403)
 
 
 def test_plan_limits_accounts_per_post(doctor, ai, meta):  # noqa: F811

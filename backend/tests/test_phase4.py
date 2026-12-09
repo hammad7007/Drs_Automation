@@ -31,8 +31,9 @@ def reviser(monkeypatch, ai):  # noqa: F811
             self.seen = ""
             self.images = []
 
-        def __call__(self, *, system, user, schema, web_domains=None):
+        def __call__(self, *, system, user, schema, web_domains=None, model=None):
             assert schema is Revision
+            self.last_model = model
             if self.fail:
                 raise RuntimeError("reviser exploded")
             self.seen = user
@@ -192,7 +193,7 @@ def test_failed_revision_leaves_the_previous_version_in_place(doctor, reviser):
 def test_revisions_per_post_are_limited(doctor, reviser):
     client = doctor()
     post = make_post(client)
-    for _ in range(5):
+    for _ in range(2):
         assert client.post(f"{API}/{post['id']}/feedback", json={"text": "Make it shorter."}).status_code == 202
     assert client.post(f"{API}/{post['id']}/feedback", json={"text": "Make it shorter."}).status_code == 429
 
