@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     waha_api_key: str = ""
     waha_session: str = "default"
     waha_max_sends_per_hour: int = 20  # rate limit to protect linked WhatsApp numbers
+    # The platform's own WhatsApp session (in the WAHA gateway) that sends sign-in codes to
+    # mobile numbers. Empty = codes go by Twilio SMS only. Use a dedicated number: this gateway
+    # automates a normal WhatsApp account, which WhatsApp can ban.
+    otp_whatsapp_session: str = ""
     # Research may only search and cite these sites (and their subdomains).
     # ponytail: one global list; make it per-specialty and admin-editable in Phase 6.
     trusted_domains: str = (
@@ -156,8 +160,17 @@ class Settings(BaseSettings):
         return bool(self.google_client_id and self.google_client_secret)
 
     @property
-    def sms_configured(self) -> bool:
+    def twilio_configured(self) -> bool:
         return bool(self.twilio_account_sid and self.twilio_auth_token and self.twilio_from_number)
+
+    @property
+    def whatsapp_otp_configured(self) -> bool:
+        return bool(self.waha_configured and self.otp_whatsapp_session.strip())
+
+    @property
+    def sms_configured(self) -> bool:
+        """A mobile verification code can be delivered: by Twilio SMS, or by WhatsApp."""
+        return self.twilio_configured or self.whatsapp_otp_configured
 
 
 settings = Settings()

@@ -14,8 +14,30 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 
+def _send_whatsapp(phone: str, body: str) -> None:
+    """Sends through the platform's own WhatsApp session in the WAHA gateway."""
+    base = settings.waha_base_url.rstrip("/")
+    session = settings.otp_whatsapp_session.strip()
+    headers = {"X-Api-Key": settings.waha_api_key} if settings.waha_api_key else {}
+    number = "".join(ch for ch in phone if ch.isdigit())
+    try:
+        with httpx.Client(timeout=20, headers=headers) as client:
+            # Say so plainly when the number has no WhatsApp, instead of sending into the void.
+            check = client.get(f"{base}/api/contacts/check-exists", params={"phone": number, "session": session})
+            if check.status_code == 200 and check.json().get("numberExists") is False:
+                raise HTTPException(422, "This number is not on WhatsApp. Use a number that has WhatsApp, or sign in by email.")
+            sent = client.post(f"{base}/api/sendText", json={"session": session, "chatId": f"{number}@c.us", "text": body})
+            sent.raise_for_status()
+    except httpx.HTTPError as error:
+        log.exception("WhatsApp verification code delivery failed for %s", phone)
+        raise HTTPException(502, "Could not send the verification code on WhatsApp. Please try again shortly.") from error
+
+
 def send(phone: str, body: str) -> None:
-    if settings.sms_configured:
+    if not settings.twilio_configured and settings.whatsapp_otp_configured:
+        _send_whatsapp(phone, body)
+        return
+    if settings.twilio_configured:
         url = f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_account_sid}/Messages.json"
         try:
             response = httpx.post(

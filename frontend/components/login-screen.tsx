@@ -173,7 +173,7 @@ export default function LoginScreen() {
         setNormalizedPhone(res.phone);
         setSmsPreview(Boolean(res.sms_preview));
         setCooldown(res.cooldown_seconds ?? 45);
-        setInfo("A fresh 6-digit SMS verification code has been sent.");
+        setInfo("A fresh 6-digit verification code has been sent on WhatsApp.");
       } else {
         await api("/auth/request-code", { json: { email } });
         setCooldown(45);
@@ -334,7 +334,7 @@ export default function LoginScreen() {
                         />
                       </div>
                       <span className="text-xs text-[var(--text-muted)]">
-                        We will send a 6-digit one-time verification code via SMS.
+                        We will send a 6-digit one-time verification code to this number on WhatsApp.
                       </span>
                     </div>
                   ) : (
@@ -358,7 +358,7 @@ export default function LoginScreen() {
                     {busy
                       ? "Sending code…"
                       : method === "phone"
-                        ? "Send SMS verification code"
+                        ? "Send code on WhatsApp"
                         : "Send email login code"}
                   </button>
                 </form>

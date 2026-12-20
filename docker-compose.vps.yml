@@ -14,6 +14,8 @@
 
 x-extra-env: &extra-env
   SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  OTP_WHATSAPP_SESSION: ${OTP_WHATSAPP_SESSION:-}
+  REQUIRE_PHONE_FOR_TRIAL: ${REQUIRE_PHONE_FOR_TRIAL:-true}
 
 x-backend-image: &backend-image
   image: prolume-backend:deploy
@@ -69,6 +71,18 @@ services:
       - s3data:/s3data
     ports:
       - "127.0.0.1:9110:9090"
+    depends_on:
+      s3-init:
+        condition: service_completed_successfully
+
+  # The file store runs as user 1000, but a new Docker volume belongs to root.
+  s3-init:
+    image: redis:7-alpine
+    restart: "no"
+    user: "0"
+    command: ["chown", "-R", "1000:1000", "/s3data"]
+    volumes:
+      - s3data:/s3data
 
   # STOPGAP mail inbox: every email the app sends (including sign-in codes) lands here instead
   # of being delivered. Replace by setting real SMTP_* values in .env.prod.
@@ -80,6 +94,11 @@ services:
       MP_MAX_MESSAGES: "500"
     ports:
       - "127.0.0.1:8125:8025"
+
+  # Reachable from the host only, so the host proxy can show the WhatsApp linking QR code.
+  waha:
+    ports:
+      - "127.0.0.1:3112:3000"
 
 volumes:
   s3data: {}

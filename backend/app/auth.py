@@ -658,7 +658,7 @@ def _google_exchange(code: str) -> dict:
         raise ValueError("Missing access_token from Google")
 
     info_res = httpx.get(
-        "https://openidconnect.googleapis.com/userinfo",
+        "https://openidconnect.googleapis.com/v1/userinfo",
         headers={"Authorization": f"Bearer {access_token}"},
         timeout=15,
     )
