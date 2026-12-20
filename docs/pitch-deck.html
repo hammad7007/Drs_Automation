@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prolume pitch deck</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap">
+<style>
+@page { size:1920px 1080px; margin:0; }
+html, body { margin:0; background:#0B2D39; }
+section { position:relative; width:1920px; height:1080px; overflow:hidden; margin:0 auto 24px; page-break-after:always; break-after:page; }
+@media print { section { margin:0; } }
+section { padding:128px; box-sizing:border-box; background:#F8FAFB; color:#0B2D39; font-family:'Inter', Arial, sans-serif; }
+section h1, section h2, section h3, section p { margin:0; }
+.eyebrow { font-size:24px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#0D6E7A; margin-bottom:24px; }
+h1 { font-family:'Space Grotesk', Arial, sans-serif; font-size:120px; font-weight:600; line-height:1.1; letter-spacing:-0.02em; }
+h2 { font-family:'Space Grotesk', Arial, sans-serif; font-size:72px; font-weight:600; line-height:1.1; letter-spacing:-0.01em; color:#0B2D39; }
+.lede { font-size:32px; line-height:1.4; color:#435963; margin-top:32px; width:1300px; }
+.foot { position:absolute; left:128px; bottom:64px; width:1664px; font-size:24px; line-height:1.3; color:#435963; }
+
+.dark { background:#0B2D39; color:#F8FAFB; }
+.dark h1, .dark h2 { color:#F8FAFB; }
+.dark .eyebrow { color:#5EEAD4; }
+.dark .lede { color:#BFD8D5; }
+.dark .foot { color:#BFD8D5; }
+
+.statement { background:#0D6E7A; color:#F8FAFB; }
+.statement .eyebrow { color:#A7F3D0; }
+.statement .big { font-family:'Space Grotesk', Arial, sans-serif; font-size:72px; font-weight:600; line-height:1.15; letter-spacing:-0.01em; color:#F8FAFB; margin-top:96px; width:1600px; }
+.statement .big .hl { color:#A7F3D0; }
+
+.brand { display:flex; align-items:center; gap:24px; }
+.brand .word { font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:600; color:#F8FAFB; }
+
+.cards { display:flex; gap:32px; margin-top:64px; }
+.grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; margin-top:56px; }
+.card { flex:1; box-sizing:border-box; background:#FDFEFE; border:2px solid #E2E9EC; border-radius:20px; padding:40px; }
+.card .num { font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; line-height:1.1; color:#D96B43; margin-bottom:16px; }
+.card .tag { font-size:24px; font-weight:600; color:#B4532F; margin-bottom:12px; }
+.card h3 { font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:600; line-height:1.2; color:#0B2D39; }
+.card .body { font-size:24px; line-height:1.45; color:#435963; margin-top:16px; }
+.steps .card { padding:28px; }
+.steps { gap:24px; }
+
+.split { display:flex; gap:64px; margin-top:56px; }
+.split .left { width:1000px; }
+.split .right { flex:1; display:flex; flex-direction:column; gap:24px; }
+.row { display:flex; gap:28px; align-items:flex-start; margin-bottom:28px; }
+.row .n { font-family:'Space Grotesk', Arial, sans-serif; font-size:44px; font-weight:700; line-height:1; color:#5EEAD4; width:48px; }
+.row .t { font-size:32px; line-height:1.35; color:#F8FAFB; width:900px; }
+.stat { box-sizing:border-box; background:#123F4E; border-radius:20px; padding:36px 40px; }
+.stat .v { font-family:'Space Grotesk', Arial, sans-serif; font-size:72px; font-weight:700; line-height:1.05; color:#A7F3D0; }
+.stat .k { font-size:24px; line-height:1.4; color:#BFD8D5; margin-top:12px; }
+
+.price { font-family:'Space Grotesk', Arial, sans-serif; font-size:72px; font-weight:700; line-height:1.05; color:#0D6E7A; margin-top:20px; }
+.unit { font-size:24px; line-height:1.4; color:#435963; margin-top:8px; }
+.best { border-color:#D96B43; }
+
+.cols { display:flex; gap:64px; margin-top:56px; }
+.col { flex:1; }
+.col h3 { font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:600; color:#5EEAD4; margin-bottom:24px; }
+.col ul { margin:0; padding-left:36px; }
+.col li { font-size:32px; line-height:1.35; color:#F8FAFB; margin-bottom:18px; }
+.plan h3 { min-height:77px; }
+
+</style>
+</head>
+<body>
+<section id="cover" class="dark" data-transition="fade">
+<div class="brand">
+<svg aria-label="Prolume logo" width="96" height="96" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="pl-bg" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#118695"/><stop offset="100%" stop-color="#094D57"/></linearGradient><linearGradient id="pl-star" x1="16" y1="13" x2="25" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A7F3D0"/><stop offset="100%" stop-color="#5EEAD4"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="10" fill="url(#pl-bg)"/><path d="M12.5 29.8V11.8h8.1c4.45 0 7.65 2.75 7.65 6.55 0 3.8-3.2 6.55-7.65 6.55H16" stroke="#F8FAFB" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.3 14.75l1.05 2.55 2.55 1.05-2.55 1.05-1.05 2.55-1.05-2.55-2.55-1.05 2.55-1.05 1.05-2.55z" fill="url(#pl-star)"/><circle cx="29.6" cy="10.8" r="2.1" fill="#F28D67"/></svg>
+<p class="word">Prolume</p>
+</div>
+<h1 style="margin-top:136px">Health posts<br>doctors can trust</h1>
+<p class="lede">AI researches, writes and designs each post. Every medical claim is checked against its source, and the doctor approves before anything is published.</p>
+<p class="foot">Hammad Akram · December 2026</p>
+</section>
+
+<section id="problem" data-transition="fade">
+<p class="eyebrow">The problem</p>
+<h2>Doctors are expected to post.<br>They can’t afford to post something wrong.</h2>
+<div class="cards">
+<div class="card"><p class="num">1</p><h3>No time</h3><p class="body">Writing, designing and scheduling posts for Facebook, Instagram and WhatsApp does not fit around a clinic day.</p></div>
+<div class="card"><p class="num">2</p><h3>Agencies aren’t medical</h3><p class="body">A marketing agency can make a post look good. It cannot tell whether the advice in it is correct.</p></div>
+<div class="card"><p class="num">3</p><h3>General AI invents facts</h3><p class="body">A chatbot will write a confident post with a made-up guideline and a reference that does not exist.</p></div>
+</div>
+<p class="foot">A wrong dose under a doctor’s name can harm a patient and expose the doctor to their regulator.</p>
+</section>
+
+<section id="solution" class="statement" data-transition="fade">
+<p class="eyebrow">Our answer</p>
+<p class="big">Every medical claim is traced to <span class="hl">a sentence on a trusted source</span>. Nothing is published until <span class="hl">the doctor approves that exact version</span>.</p>
+</section>
+
+<section id="how" data-transition="fade">
+<p class="eyebrow">How it works</p>
+<h2>From topic to published post in five steps</h2>
+<div class="cards steps">
+<div class="card"><p class="num">1</p><h3>Pick a topic</h3><p class="body">The doctor adds one, or the AI suggests topics and fills the month’s calendar.</p></div>
+<div class="card"><p class="num">2</p><h3>Research</h3><p class="body">The AI searches trusted medical sites and returns claims with exact quotes.</p></div>
+<div class="card"><p class="num">3</p><h3>Write and design</h3><p class="body">A post in English and Urdu, on a branded image with the doctor’s logo.</p></div>
+<div class="card"><p class="num">4</p><h3>Doctor approves</h3><p class="body">Approve, edit, reject, or ask for changes in plain words.</p></div>
+<div class="card"><p class="num">5</p><h3>Publish</h3><p class="body">To Facebook and Instagram, now or on a schedule. Share to WhatsApp.</p></div>
+</div>
+<p class="foot">A post is ready for the doctor’s review in about three minutes.</p>
+</section>
+
+<section id="trust" class="dark" data-transition="fade">
+<p class="eyebrow">Why you can trust it</p>
+<h2>The AI’s citations are checked, not trusted</h2>
+<div class="split">
+<div class="left">
+<div class="row"><p class="n">1</p><p class="t">The AI may search only an approved list of medical sites.</p></div>
+<div class="row"><p class="n">2</p><p class="t">For each claim, it must give the exact sentence it relied on.</p></div>
+<div class="row"><p class="n">3</p><p class="t">Our code fetches the page and looks for that sentence. No AI takes part in this check.</p></div>
+<div class="row"><p class="n">4</p><p class="t">A claim that fails is dropped. Fewer than 3 verified claims stops the post.</p></div>
+</div>
+<div class="right">
+<div class="stat"><p class="v">10 of 11</p><p class="k">claims verified on a test run; the eleventh was left out of the post</p></div>
+<div class="stat"><p class="v">1 version</p><p class="k">is what an approval covers; any later edit needs a new approval</p></div>
+</div>
+</div>
+</section>
+
+<section id="built" data-transition="fade">
+<p class="eyebrow">What is built</p>
+<h2>A working product, not a mock-up</h2>
+<div class="grid">
+<div class="card"><h3>Five-step setup</h3><p class="body">Profile, audience, tone, brand colours and logo.</p></div>
+<div class="card"><h3>Topics and calendar</h3><p class="body">Manual topics, AI ideas each morning, a monthly plan.</p></div>
+<div class="card"><h3>English and Urdu</h3><p class="body">Urdu is set in proper Nastaliq type on the image.</p></div>
+<div class="card"><h3>Review and versions</h3><p class="body">Safety flags, sources and every version kept.</p></div>
+<div class="card"><h3>Publishing</h3><p class="body">Facebook, Instagram and WhatsApp, with retries.</p></div>
+<div class="card"><h3>Admin dashboard</h3><p class="body">Accounts, plans, invoices, problems and AI cost.</p></div>
+</div>
+</section>
+
+<section id="tech" data-transition="fade">
+<p class="eyebrow">Under the hood</p>
+<h2>One application, built for correctness</h2>
+<div class="cards">
+<div class="card"><p class="tag">Next.js</p><h3>Web app</h3><p class="body">Doctor screens and the admin dashboard.</p></div>
+<div class="card"><p class="tag">FastAPI</p><h3>API</h3><p class="body">Sign-in, roles and every business rule.</p></div>
+<div class="card"><p class="tag">Celery and Chromium</p><h3>Worker</h3><p class="body">Research, writing, image composition and publishing in the background.</p></div>
+<div class="card"><p class="tag">PostgreSQL and Redis</p><h3>Data</h3><p class="body">The database itself keeps each doctor’s data separate.</p></div>
+</div>
+<p class="lede">OpenAI models with web search do the research and writing. The Meta Graph API does the publishing. The whole stack runs from Docker Compose.</p>
+</section>
+
+<section id="business" data-transition="fade">
+<p class="eyebrow">Business model</p>
+<h2>Monthly plans in rupees, paid by bank transfer</h2>
+<div class="cards plan">
+<div class="card"><h3>Starter</h3><p class="price">4,900</p><p class="unit">PKR a month<br>15 posts</p></div>
+<div class="card best"><h3>Professional</h3><p class="price">8,900</p><p class="unit">PKR a month<br>30 posts · recommended</p></div>
+<div class="card"><h3>Growth</h3><p class="price">15,900</p><p class="unit">PKR a month<br>60 posts</p></div>
+<div class="card"><h3>Clinic and Hospital</h3><p class="price">34,900</p><p class="unit">PKR a month<br>150 posts</p></div>
+</div>
+<p class="foot">Free trial: one month, 5 posts. AI cost measured at about 0.30 US dollars per post on test runs.</p>
+</section>
+
+<section id="status" class="dark" data-transition="fade">
+<p class="eyebrow">Where we are</p>
+<h2>Six build phases done.<br>Three gates before launch.</h2>
+<div class="cols">
+<div class="col"><h3>Done</h3><ul>
+<li>Research, writing and design pipeline</li>
+<li>Approval with full version history</li>
+<li>Facebook and Instagram publishing, tested against a stand-in for Meta</li>
+<li>Plans, invoices and admin dashboard</li>
+</ul></div>
+<div class="col"><h3>Next</h3><ul>
+<li>A clinician reviews the safety rules and sample posts</li>
+<li>Meta App Review, so any doctor can connect a Page</li>
+<li>Pilot with 5 to 10 doctors</li>
+</ul></div>
+</div>
+</section>
+
+<section id="close" class="dark">
+<p class="eyebrow">Prolume</p>
+<h1 style="margin-top:120px">Thank you</h1>
+<p class="lede">Questions are welcome. The code is at github.com/hammad7007/Drs_Automation</p>
+<p class="foot">Hammad Akram · December 2026</p>
+</section>
+
+</body>
+</html>
