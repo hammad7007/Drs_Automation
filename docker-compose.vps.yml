@@ -1,0 +1,85 @@
+# Additions for a SHARED server where another web server already owns ports 80 and 443.
+# Layered on top of the production file:
+#
+#   docker compose -p prolume -f docker-compose.prod.yml -f docker-compose.vps.yml \
+#     --env-file .env.prod up -d --no-build
+#
+# What it changes:
+#   - the built-in proxy is not started; the host's own Caddy forwards to the local ports below
+#   - images are built elsewhere and loaded onto the server (the server is too small to build safely)
+#   - a file store and a mail inbox run alongside, until a real bucket and SMTP account are configured
+#
+# Host Caddy site (see docs/deployment.md):  web -> 127.0.0.1:3110, /api and /health -> 127.0.0.1:8110,
+# /files -> 127.0.0.1:9110 (GET only), /mailbox -> 127.0.0.1:8125 (password protected).
+
+x-extra-env: &extra-env
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+
+x-backend-image: &backend-image
+  image: prolume-backend:deploy
+  pull_policy: never
+
+services:
+  # Not started unless explicitly asked for: `--profile own-proxy`.
+  proxy:
+    profiles: ["own-proxy"]
+
+  web:
+    image: prolume-web:deploy
+    pull_policy: never
+    ports:
+      - "127.0.0.1:3110:3000"
+
+  api:
+    <<: *backend-image
+    environment: *extra-env
+    ports:
+      - "127.0.0.1:8110:8000"
+    depends_on:
+      s3:
+        condition: service_started
+      mail:
+        condition: service_started
+
+  worker:
+    <<: *backend-image
+    environment: *extra-env
+    # One job at a time: each job runs a browser to render images, and this machine is shared.
+    command: ["uv", "run", "--no-sync", "celery", "-A", "app.worker", "worker", "--loglevel=info", "--concurrency=1"]
+
+  beat:
+    <<: *backend-image
+    environment: *extra-env
+
+  migrate:
+    <<: *backend-image
+    environment: *extra-env
+
+  # STOPGAP file store. It has no access control of its own: the host proxy must only allow
+  # downloads of exact file addresses (which contain long random names) and nothing else.
+  # Replace with a real S3-compatible bucket by changing the S3_* values in .env.prod.
+  s3:
+    image: adobe/s3mock:latest
+    restart: unless-stopped
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${S3_BUCKET}
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3data
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    volumes:
+      - s3data:/s3data
+    ports:
+      - "127.0.0.1:9110:9090"
+
+  # STOPGAP mail inbox: every email the app sends (including sign-in codes) lands here instead
+  # of being delivered. Replace by setting real SMTP_* values in .env.prod.
+  mail:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_WEBROOT: mailbox
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:8125:8025"
+
+volumes:
+  s3data: {}
